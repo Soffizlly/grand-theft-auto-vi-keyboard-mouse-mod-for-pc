@@ -68,32 +68,31 @@ DIRECTION_LABELS = {
 }
 
 
-def physical_labels(bindings, scope, keys):
+def physical_labels(bindings, scope, keys, text):
     if not keys:
-        return "Mover el mouse"
+        return text("Mover el mouse")
     scope = SHARED if keys == CONFIRM_KEYS else scope
     actual = tuple(bindings.physical(scope, key) for key in keys)
-    if keys == MOVE_KEYS and all(0x41 <= key <= 0x5A for key in actual):
-        return "".join(map(chr, actual))
+    names = tuple(text("Ctrl (solo)") if key == VK_CONTROL else key_name(key, text) for key in actual)
+    if keys == MOVE_KEYS and all(len(name) == 1 and name.isalpha() for name in names):
+        return "".join(names)
     if keys == DPAD_KEYS and actual == keys:
-        return "Flechas"
-    return " / ".join(
-        "Ctrl (solo)" if key == VK_CONTROL else key_name(key) for key in actual
-    )
+        return text("Flechas")
+    return " / ".join(names)
 
 
-def combination_rows(bindings):
+def combination_rows(bindings, text):
     def label(scope, *keys):
-        return physical_labels(bindings, scope, keys)
+        return physical_labels(bindings, scope, keys, text)
 
     move = label(FOOT, *MOVE_KEYS)
     steer = label(DRIVE, A, D)
     forward = label(DRIVE, W)
     brake = label(DRIVE, S)
     confirm = label(SHARED, VK_SPACE)
-    return (
+    examples = (
         (f"{label(FOOT, W)} + {label(FOOT, A, D)}", "Stick izquierdo", "Ir en diagonal a pie"),
-        (f"{move} + mouse", "Ambos sticks", "Moverse y mirar a pie"),
+        (text("{move} + mouse", move=move), "Ambos sticks", "Moverse y mirar a pie"),
         (f"{move} + {label(FOOT, VK_SHIFT)}", "Stick izquierdo + L3", "Correr a pie en la dirección elegida"),
         (f"{label(FOOT, MOUSE_RIGHT_CODE)} + {label(FOOT, MOUSE_LEFT_CODE)}", "L2 + R2", "Apuntar y disparar a pie"),
         (f"{move} + {confirm}", "Stick izquierdo + Cruz", "Saltar mientras te mueves a pie"),
@@ -102,9 +101,11 @@ def combination_rows(bindings):
         (f"{brake} + {steer}", "L2 + stick izquierdo", "Frenar o retroceder mientras giras"),
         (f"{forward} + {label(DRIVE, MOUSE_LEFT_CODE)}", "R2 + R1", "Acelerar y disparar desde el vehículo"),
     )
+    return tuple((inputs, text(controller), text(action)) for inputs, controller, action in examples)
 
 
-def add_control_reference(parent, bindings):
+def add_control_reference(parent, bindings, language):
+    text = language.text
     style = ttk.Style(parent)
     body_font = ("Segoe UI", 10)
     bold_font = ("Segoe UI", 10, "bold")
@@ -123,8 +124,8 @@ def add_control_reference(parent, bindings):
             container, columns=("input", "pad", "action"), show="headings",
             style="Controls.Treeview", height=height, selectmode="browse",
         )
-        for column, heading in zip(table["columns"], headings):
-            table.heading(column, text=heading, anchor="w")
+        for column in table["columns"]:
+            table.heading(column, anchor="w")
             table.column(column, stretch=column == "action")
 
         vertical = ttk.Scrollbar(container, orient="vertical", command=table.yview)
@@ -151,8 +152,8 @@ def add_control_reference(parent, bindings):
             if item not in editable:
                 return
             scope, keys, action = editable[item]
-            choices = tuple((key, DIRECTION_LABELS[key] if len(keys) > 1 else action) for key in keys)
-            edit_binding(parent.winfo_toplevel(), bindings, scope, choices, action, refresh)
+            choices = tuple((key, text(DIRECTION_LABELS[key]) if len(keys) > 1 else action) for key in keys)
+            edit_binding(parent.winfo_toplevel(), bindings, scope, choices, action, refresh, language)
 
         table.bind("<Double-Button-1>", lambda event: edit_row(table.identify_row(event.y)))
         table.bind("<F2>", lambda _event: edit_row(table.focus()))
@@ -161,53 +162,60 @@ def add_control_reference(parent, bindings):
     def refresh():
         pages = {
             scope: [
-                ((physical_labels(bindings, scope, keys), pad, action), keys)
+                ((physical_labels(bindings, scope, keys, text), text(pad), text(action)), keys)
                 for keys, pad, action in rows
             ] for scope, rows in CONTROL_PAGES
         }
-        pages[EXAMPLES] = [(row, ()) for row in combination_rows(bindings)]
+        pages[EXAMPLES] = [(row, ()) for row in combination_rows(bindings, text)]
+        translated_headings = tuple(map(text, headings))
         rows = [values for page in pages.values() for values, _ in page]
         widths = [
             max(measure_bold.measure(heading), *(measure.measure(value) for value in values)) + 24
-            for heading, values in zip(headings, zip(*rows))
+            for heading, values in zip(translated_headings, zip(*rows))
         ]
-        widths[0] = max(widths[0], max(measure_bold.measure(name) for name in pages) + 24)
-        for table, sections, grouped, editable in tables:
+        widths[0] = max(widths[0], max(measure_bold.measure(text(name)) for name in pages) + 24)
+        for tab, section in zip(notebook.tabs(), sections):
+            notebook.tab(tab, text=text(section))
+        for table, table_sections, grouped, editable in tables:
             selected = table.focus()
             vertical_position = table.yview()[0]
             table.delete(*table.get_children())
             editable.clear()
-            for section in sections:
+            for section in table_sections:
                 if grouped:
-                    table.insert("", "end", iid=f"{section}-header", values=(section, "", ""), tags=("section",))
+                    table.insert("", "end", iid=f"{section}-header", values=(text(section), "", ""), tags=("section",))
                 for index, (values, keys) in enumerate(pages[section]):
                     item = table.insert("", "end", iid=f"{section}-{index}", values=values)
                     if keys:
                         scope = SHARED if keys == CONFIRM_KEYS else section
                         editable[item] = (scope, keys, values[2])
-            for column, width in zip(table["columns"], widths):
+            for column, heading, width in zip(table["columns"], translated_headings, widths):
+                table.heading(column, text=heading)
                 table.column(column, width=width, minwidth=width)
             if selected and table.exists(selected):
                 table.focus(selected)
                 table.selection_set(selected)
             table.yview_moveto(vertical_position)
 
-        vehicle = physical_labels(bindings, SHARED, (ENTER_VEHICLE,))
-        brake = physical_labels(bindings, DRIVE, (S,))
-        forward = physical_labels(bindings, DRIVE, (W,))
-        notes[DRIVE].configure(
-            text=f"Pulsa {vehicle} para subir o bajar y luego F9 para cambiar de modo. "
+        vehicle = physical_labels(bindings, SHARED, (ENTER_VEHICLE,), text)
+        brake = physical_labels(bindings, DRIVE, (S,), text)
+        forward = physical_labels(bindings, DRIVE, (W,), text)
+        notes[DRIVE].configure(text=text(
+            "Pulsa {vehicle} para subir o bajar y luego F9 para cambiar de modo. "
             "Suelta las teclas de movimiento antes de cambiar.",
-        )
-        notes[EXAMPLES].configure(
-            text=f"Las direcciones opuestas se anulan, incluso {forward} + {brake} al conducir. "
+            vehicle=vehicle,
+        ))
+        notes[EXAMPLES].configure(text=text(
+            "Las direcciones opuestas se anulan, incluso {forward} + {brake} al conducir. "
             "Si usas Ctrl, púlsalo por separado.",
-        )
+            forward=forward,
+            brake=brake,
+        ))
 
     view = tk.StringVar(master=parent, value="tabs")
     selector = ttk.Frame(parent)
     selector.grid(sticky="ew", pady=(12, 6))
-    ttk.Label(selector, text="Vista").pack(side="left", padx=(0, 10))
+    language.label(ttk.Label(selector), "Vista").pack(side="left", padx=(0, 10))
 
     content = ttk.Frame(parent)
     content.grid(sticky="nsew", pady=(0, 4))
@@ -230,7 +238,7 @@ def add_control_reference(parent, bindings):
 
             note.bind("<Configure>", wrap_note)
             notes[section] = note
-        notebook.add(page, text=section)
+        notebook.add(page)
     notebook.enable_traversal()
 
     full_list = ttk.Frame(content, padding=(0, 0, 0, 8))
@@ -242,9 +250,9 @@ def add_control_reference(parent, bindings):
         visible.grid(row=0, column=0, sticky="nsew")
 
     for label, value in (("Pestañas", "tabs"), ("Lista completa", "list")):
-        ttk.Radiobutton(selector, text=label, value=value, variable=view, command=show_view).pack(
-            side="left", padx=(0, 16)
-        )
+        option = ttk.Radiobutton(selector, value=value, variable=view, command=show_view)
+        language.label(option, label).pack(side="left", padx=(0, 16))
     refresh()
+    language.on_change(refresh)
     show_view()
-    return content, (height - 4) * row_height
+    return content, (height - 4) * row_height, refresh

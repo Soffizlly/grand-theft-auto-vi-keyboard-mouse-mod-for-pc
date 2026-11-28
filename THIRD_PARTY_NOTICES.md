@@ -5,4 +5,6 @@
 - **CPython 3.13 y Tcl/Tk**, incluidos en el paquete portátil de Windows. La distribución incluye los avisos de la instalación de Python en `LICENSE-Python.txt`. [Licencia de Python](https://docs.python.org/3.13/license.html) · [Licencia de Tcl/Tk](https://www.tcl-lang.org/software/tcltk/license.html)
 - **PyInstaller**, usado para generar el paquete portátil. El cargador del ejecutable se distribuye según la excepción de licencia de PyInstaller. [Licencia de PyInstaller](https://pyinstaller.org/en/stable/license.html)
 
-**chiaki-ng** y **ViGEmBus** se instalan por separado. [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) · [ViGEmBus](https://github.com/nefarius/ViGEmBus)
+- **ViGEmBus 1.22.0**, de Nefarius Software Solutions, bajo licencia BSD 3-Clause. El instalador incluye el paquete original firmado y lo ofrece cuando falta el controlador. La carpeta de instalación contiene su aviso como `LICENSE-ViGEmBus.txt`. [Licencia](https://github.com/nefarius/ViGEmBus/blob/v1.22.0/LICENSE) · [Versión original](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+
+**chiaki-ng** se instala por separado. [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng)

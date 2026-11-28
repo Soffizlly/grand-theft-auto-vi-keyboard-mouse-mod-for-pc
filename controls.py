@@ -12,6 +12,7 @@ import traceback
 import winsound
 
 from control_reference import DEFAULT_BINDINGS, add_control_reference
+from i18n import LANGUAGE_NAMES, Language
 from key_bindings import KeyBindings, MOUSE_LEFT_CODE, MOUSE_MIDDLE_CODE, MOUSE_RIGHT_CODE
 from profile import GAME_KEYS, MOUSE_RIGHT, make_report
 from vgamepad import VDS4Gamepad
@@ -24,6 +25,7 @@ LRESULT = ct.c_ssize_t
 HOOKPROC = ct.WINFUNCTYPE(LRESULT, ct.c_int, wt.WPARAM, wt.LPARAM)
 WNDPROC = ct.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 
+WM_INPUTLANGCHANGE = 0x0051
 WM_INPUT = 0x00FF
 WM_KEYDOWN = 0x0100
 WM_SYSKEYDOWN = 0x0104
@@ -136,8 +138,10 @@ def button_values(held, pulses, now):
 
 
 class Mapper:
-    def __init__(self, root):
+    def __init__(self, root, language=None):
         self.root = root
+        self.language = language if language is not None else Language(APP_DATA / "language.txt")
+        self.layout_changed = False
         self.bindings = KeyBindings(APP_DATA / "bindings.json", DEFAULT_BINDINGS)
         self.gamepad = None
         self.enabled = False
@@ -163,38 +167,79 @@ class Mapper:
         self.mouse_proc = HOOKPROC(self.on_mouse)
         self.win_proc = WNDPROC(self.on_window)
 
-        root.title("GTA · Teclado y mouse — Pausado")
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
         padding = 18
         frame = ttk.Frame(root, padding=padding)
         frame.grid(sticky="nsew")
-        self.status = tk.StringVar(value="Pausado")
-        self.sensitivity = tk.DoubleVar(value=1.0)
+        self.status = tk.StringVar(master=root)
+        self.sensitivity = tk.DoubleVar(master=root, value=1.0)
         frame.columnconfigure(0, weight=1)
+
+        localized = self.language.label
         header = ttk.Frame(frame)
         header.grid(sticky="ew")
-        ttk.Label(header, text="Controles de GTA VI", font=("Segoe UI", 16, "bold")).pack(side="left")
+        localized(ttk.Label(header, font=("Segoe UI", 16, "bold")), "Controles de GTA VI").pack(side="left")
         ttk.Label(header, textvariable=self.status, font=("Segoe UI", 10, "bold")).pack(side="right")
-        ttk.Label(frame, text="Con chiaki-ng al frente, pulsa F8 para activar o pausar el perfil.").grid(
+        localized(ttk.Label(frame), "Con chiaki-ng al frente, pulsa F8 para activar o pausar el perfil.").grid(
             sticky="w", pady=(6, 2)
         )
-        ttk.Label(frame, text="F9 alterna entre a pie y conducción · Alt+Tab libera el mouse").grid(sticky="w")
-        ttk.Label(frame, text="Doble clic o F2 para cambiar una asignación.").grid(sticky="w", pady=(4, 0))
-        reference, extra_table_height = add_control_reference(frame, self.bindings)
-        ttk.Label(frame, text="Las acciones varían según el esquema de mando de GTA VI.").grid(sticky="w")
+        localized(ttk.Label(frame), "F9 alterna entre a pie y conducción · Alt+Tab libera el mouse").grid(sticky="w")
+        localized(ttk.Label(frame), "Doble clic o F2 para cambiar una asignación.").grid(sticky="w", pady=(4, 0))
+
+        language_row = ttk.Frame(frame)
+        language_row.grid(sticky="ew", pady=(8, 0))
+        localized(ttk.Label(language_row), "Idioma").pack(side="left", padx=(0, 10))
+        self.language_picker = ttk.Combobox(
+            language_row, values=tuple(LANGUAGE_NAMES.values()), state="readonly", width=12
+        )
+        self.language_picker.set(LANGUAGE_NAMES[self.language.code])
+        self.language_picker.pack(side="left")
+        self.language_picker.bind("<<ComboboxSelected>>", self.select_language)
+        localized(ttk.Label(language_row), "Hecho por @Soffizlly").pack(side="right")
+
+        reference, extra_table_height, self.refresh_reference = add_control_reference(
+            frame, self.bindings, self.language
+        )
+        localized(ttk.Label(frame), "Las acciones varían según el esquema de mando de GTA VI.").grid(sticky="w")
 
         footer = ttk.Frame(frame)
         footer.grid(sticky="ew", pady=(12, 0))
-        ttk.Label(footer, text="Sensibilidad del mouse").pack(side="left")
+        localized(ttk.Label(footer), "Sensibilidad del mouse").pack(side="left")
         ttk.Scale(footer, from_=0.35, to=2.50, variable=self.sensitivity, length=160).pack(side="left", padx=10)
-        ttk.Button(footer, text="Cerrar", command=self.close).pack(side="right")
+        localized(ttk.Button(footer, command=self.close), "Cerrar").pack(side="right")
+
+        def update_minimum():
+            root.update_idletasks()
+            fixed_width = max(widget.winfo_reqwidth() for widget in frame.winfo_children() if widget is not reference)
+            root.minsize(fixed_width + 2 * padding, root.winfo_reqheight() - extra_table_height)
+
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.update_idletasks()
-        min_width = max(widget.winfo_reqwidth() for widget in frame.winfo_children() if widget is not reference)
-        root.minsize(min_width + 2 * padding, root.winfo_reqheight() - extra_table_height)
-        root.geometry(f"{root.winfo_reqwidth()}x{root.winfo_reqheight()}")
+        self.update_status()
+        self.language.on_change(self.update_status)
+        update_minimum()
+        self.language.on_change(update_minimum)
+        screen_width = max(root.minsize()[0], root.winfo_screenwidth() - 48)
+        screen_height = max(root.minsize()[1], root.winfo_screenheight() - 72)
+        root.geometry(f"{min(root.winfo_reqwidth(), screen_width)}x{min(root.winfo_reqheight(), screen_height)}")
         self.hwnd = root.winfo_id()
+
+    def select_language(self, _event=None):
+        selection = self.language_picker.current()
+        if selection < 0:
+            return
+        try:
+            self.language.select(tuple(LANGUAGE_NAMES)[selection])
+        except OSError:
+            self.language_picker.set(LANGUAGE_NAMES[self.language.code])
+            text = self.language.text
+            messagebox.showerror(text("GTA · Teclado y mouse"), text("No se pudo guardar el idioma."), parent=self.root)
+
+    def update_status(self):
+        mode = ("Conducción" if self.driving else "A pie") if self.enabled else "Pausado"
+        text = self.language.text
+        self.status.set(text(mode))
+        self.root.title(text("GTA · Teclado y mouse — {mode}", mode=text(mode)))
 
     def start(self):
         self.old_proc = set_window_proc(self.hwnd, -4, ct.cast(self.win_proc, ct.c_void_p))
@@ -252,9 +297,7 @@ class Mapper:
             if self.gamepad:
                 self.gamepad.reset()
                 self.gamepad.update()
-        mode = ("Conducción" if self.driving else "A pie") if self.enabled else "Pausado"
-        self.status.set(mode)
-        self.root.title(f"GTA · Teclado y mouse — {mode}")
+        self.update_status()
 
     def on_keyboard(self, code, message, data):
         if code < 0:
@@ -326,6 +369,8 @@ class Mapper:
         return next_hook(None, code, message, data)
 
     def on_window(self, hwnd, message, wparam, lparam):
+        if message == WM_INPUTLANGCHANGE:
+            self.layout_changed = True
         if message == WM_INPUT and self.enabled and self.target():
             bytes_available = wt.UINT(ct.sizeof(self.raw_buffer))
             received = get_raw(lparam, 0x10000003, self.raw_buffer, ct.byref(bytes_available), ct.sizeof(RawHeader))
@@ -340,6 +385,9 @@ class Mapper:
 
     def tick(self):
         try:
+            if self.layout_changed:
+                self.layout_changed = False
+                self.refresh_reference()
             target = self.target()
             if self.enabled and not target:
                 self.set_enabled(False)
@@ -354,9 +402,7 @@ class Mapper:
                     self.driving = not self.driving
                     self.keys.clear()
                     self.key_pulses.clear()
-                    mode = "Conducción" if self.driving else "A pie"
-                    self.status.set(mode)
-                    self.root.title(f"GTA · Teclado y mouse — {mode}")
+                    self.update_status()
                     winsound.MessageBeep(winsound.MB_ICONASTERISK if self.driving else winsound.MB_OK)
             now = time.perf_counter()
             interval = now - self.last_tick
@@ -416,7 +462,12 @@ class Mapper:
     def fail(self, detail):
         self.clean_up()
         (APP_DATA / "error.log").write_text(detail, encoding="utf-8")
-        messagebox.showerror("GTA · Teclado y mouse", "No se pudo iniciar o continuar el mando virtual. Revisa error.log.")
+        text = self.language.text
+        messagebox.showerror(
+            text("GTA · Teclado y mouse"),
+            text("No se pudo iniciar o continuar el mando virtual. Revisa error.log."),
+            parent=self.root,
+        )
         self.root.destroy()
 
 
@@ -441,8 +492,11 @@ def bundle_check():
     root = tk.Tk()
     try:
         root.withdraw()
-        Mapper(root)
-        root.update_idletasks()
+        for code in LANGUAGE_NAMES:
+            Mapper(root, Language(APP_DATA / "language.txt", selected=code))
+            root.update_idletasks()
+            for child in root.winfo_children():
+                child.destroy()
     finally:
         root.destroy()
 
@@ -454,14 +508,18 @@ def main():
     if "--self-test" in sys.argv:
         self_test()
         return
+    language = Language(APP_DATA / "language.txt")
+    text = language.text
     lease = create_mutex(None, False, "Local\\ChiakiGTAKeyboardMouse")
     if not lease or ct.get_last_error() == 183:
-        messagebox.showinfo("GTA · Teclado y mouse", "El perfil ya está abierto. Enfoca chiaki-ng y pulsa F8.")
+        messagebox.showinfo(
+            text("GTA · Teclado y mouse"), text("El perfil ya está abierto. Enfoca chiaki-ng y pulsa F8.")
+        )
         if lease:
             close_handle(lease)
         return
     root = tk.Tk()
-    mapper = Mapper(root)
+    mapper = Mapper(root, language)
     try:
         mapper.start()
         root.mainloop()
@@ -479,7 +537,11 @@ if __name__ == "__main__":
             APP_DATA.mkdir(parents=True, exist_ok=True)
             diagnostic = (APP_DATA / "diagnostico.log").open("w", encoding="utf-8")
         except OSError as error:
-            messagebox.showerror("GTA · Teclado y mouse", f"No se pudo abrir {APP_DATA}.\n{error}")
+            text = Language(APP_DATA / "language.txt").text
+            messagebox.showerror(
+                text("GTA · Teclado y mouse"),
+                text("No se pudo abrir {APP_DATA}.\n{error}", APP_DATA=APP_DATA, error=error),
+            )
             raise SystemExit(1)
         with diagnostic:
             faulthandler.enable(diagnostic)

@@ -1,5 +1,13 @@
 # Cambios del perfil de GTA
 
+## v0.2.0
+
+- English, Spanish and Russian are available in the app and its setup wizard.
+- The app uses the language chosen in setup, or the Windows display language when using the portable ZIP. The language picker updates the interface immediately and saves your choice.
+- The remapping table and editor display Unicode key labels for the active Windows keyboard layout, including Cyrillic.
+- The Windows x64 installer creates a Start menu shortcut and offers the official ViGEmBus installer when the driver is missing. The portable ZIP remains available.
+- The README starts in English and includes full Spanish and Russian instructions. Credits identify @Soffizlly.
+
 ## v0.1.0
 
 - Primera compilación portable para Windows x64 con Python y Tk incluidos.

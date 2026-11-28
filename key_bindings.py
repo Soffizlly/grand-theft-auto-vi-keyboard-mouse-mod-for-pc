@@ -1,6 +1,7 @@
 """Persist Windows keyboard and mouse assignments for the GTA controller profile."""
 
 import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
@@ -67,20 +68,54 @@ def is_bindable(physical: int) -> bool:
     return type(physical) is int and normalize(physical) in _SUPPORTED_KEYS
 
 
-def key_name(physical: int) -> str:
+if os.name == "nt":
+    _user32 = ctypes.WinDLL("user32")
+    _keyboard_layout = _user32.GetKeyboardLayout
+    _keyboard_layout.argtypes = (wintypes.DWORD,)
+    _keyboard_layout.restype = wintypes.HANDLE
+    _map_virtual_key = _user32.MapVirtualKeyExW
+    _map_virtual_key.argtypes = (wintypes.UINT, wintypes.UINT, wintypes.HANDLE)
+    _map_virtual_key.restype = wintypes.UINT
+    _to_unicode = _user32.ToUnicodeEx
+    _to_unicode.argtypes = (
+        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_ubyte), wintypes.LPWSTR,
+        ctypes.c_int, wintypes.UINT, wintypes.HANDLE,
+    )
+    _to_unicode.restype = ctypes.c_int
+
+
+def _input_character(physical):
+    if os.name != "nt":
+        return ""
+    layout = _keyboard_layout(0)
+    scan_code = _map_virtual_key(physical, 0, layout)
+    state = (ctypes.c_ubyte * 256)()
+    buffer = ctypes.create_unicode_buffer(8)
+    # Use the unmodified key and avoid altering Windows' dead-key state.
+    count = _to_unicode(physical, scan_code, state, buffer, len(buffer), 0x04, layout)
+    if count and buffer.value.isprintable():
+        character = buffer.value
+        return character.upper() if len(character.upper()) == 1 else character
+    return ""
+
+
+def key_name(physical: int, translate=None) -> str:
     physical = normalize(physical)
     if physical in _KEY_NAMES:
-        return _KEY_NAMES[physical]
+        name = _KEY_NAMES[physical]
+        return translate(name) if translate else name
     if 0x30 <= physical <= 0x39 or 0x41 <= physical <= 0x5A:
-        return chr(physical)
+        return _input_character(physical) or chr(physical)
     if 0x60 <= physical <= 0x69:
         return f"Num {physical - 0x60}"
     if 0x70 <= physical <= 0x87:
         return f"F{physical - 0x6F}"
-    if physical in _OEM_KEYS and os.name == "nt":
-        char = chr(ctypes.windll.user32.MapVirtualKeyW(physical, 2) & 0xFFFF)
-        if char.isprintable():
-            return char
+    if physical in _OEM_KEYS:
+        character = _input_character(physical)
+        if character:
+            return character
+    if translate:
+        return translate("Tecla 0x{physical:02X}", physical=physical)
     return f"Tecla 0x{physical:02X}"
 
 

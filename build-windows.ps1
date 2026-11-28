@@ -1,8 +1,10 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')]
-    [string] $Version = '0.1.0',
+    [string] $Version = '0.2.0',
     [string] $Python = 'python',
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist')
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
+    [switch] $Installer,
+    [string] $InnoSetup
 )
 
 Set-StrictMode -Version Latest
@@ -15,11 +17,40 @@ $clientHash = '2BF0CB1D809039573C922737D298A1653D4DBC61408060FF45A9BCFDE82E97D2'
 $docs = @('README.md', 'CHANGELOG.md', 'LICENSE-vgamepad.txt',
     'LICENSE-ViGEmClient.txt', 'THIRD_PARTY_NOTICES.md')
 
+function Find-InnoSetup([string] $RequestedPath) {
+    # Files from the signed, immutable Inno Setup 6.7.3 release.
+    $compilerHash = '0A8757031B33777E4C9CBFFEE40F11A5062B36D25CBE144C1DB73B6102B80AD7'
+    $engineHash = '85A1E3090D3A5B85319F001B7C8F9ECFAD45F37EFF030A67BBE29EF58B7AA2C3'
+    if ($RequestedPath) {
+        $candidates = @($RequestedPath)
+    } else {
+        $candidates = @(
+            Get-Command 'ISCC.exe' -CommandType Application -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty Source
+            Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+            Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'
+            Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+        )
+    }
+    foreach ($candidate in $candidates) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $compiler = Get-Item -LiteralPath $candidate
+        $engine = Join-Path $compiler.DirectoryName 'ISCmplr.dll'
+        if ((Test-Path -LiteralPath $engine -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $compiler.FullName -Algorithm SHA256).Hash -eq $compilerHash -and
+            (Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash -eq $engineHash) {
+            return $compiler.FullName
+        }
+    }
+    throw 'Get official Inno Setup 6.7.3 from https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3 and pass -InnoSetup with the path to ISCC.exe.'
+}
+
 & $Python -c 'import platform, struct, sys; assert sys.platform == "win32" and platform.machine().upper() == "AMD64" and struct.calcsize("P") == 8 and sys.version_info[:2] == (3, 13), "Use Windows x64 Python 3.13."'
 if ($LASTEXITCODE -ne 0) { throw 'Use Windows x64 Python 3.13.' }
 if ((Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash -ne $clientHash) {
     throw 'The vendored ViGEmClient.dll does not match the expected SHA-256.'
 }
+$compiler = if ($Installer) { Find-InnoSetup $InnoSetup }
 
 $tempBase = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
 $work = Join-Path $tempBase ("gta-chiaki-build-" + [Guid]::NewGuid().ToString('N'))
@@ -42,8 +73,16 @@ try {
         '--add-binary', "$client;vgamepad/win/vigem/client/x64",
         (Join-Path $PSScriptRoot 'controls.py')
     )
-    & $buildPython @arguments
-    if ($LASTEXITCODE -ne 0) { throw 'PyInstaller could not build the portable application.' }
+    $previousPyInstallerCache = $env:PYINSTALLER_CONFIG_DIR
+    Push-Location -LiteralPath $PSScriptRoot
+    try {
+        $env:PYINSTALLER_CONFIG_DIR = Join-Path $work 'pyinstaller-cache'
+        & $buildPython @arguments
+        if ($LASTEXITCODE -ne 0) { throw 'PyInstaller could not build the portable application.' }
+    } finally {
+        $env:PYINSTALLER_CONFIG_DIR = $previousPyInstallerCache
+        Pop-Location
+    }
 
     $bundledClient = Join-Path $bundle '_internal\vgamepad\win\vigem\client\x64\ViGEmClient.dll'
     if ((Get-FileHash -LiteralPath $bundledClient -Algorithm SHA256).Hash -ne $clientHash) {
@@ -75,14 +114,47 @@ try {
     }
     Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pyinstaller/pyinstaller/v$pyInstallerVersion/COPYING.txt" -OutFile (Join-Path $bundle 'LICENSE-PyInstaller.txt')
 
+    $artifactName = "$appName-v$Version-windows-x64"
+    if ($Installer) {
+        $driverUrl = 'https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe'
+        # SHA-256 published by the Microsoft WinGet package ViGEm.ViGEmBus 1.22.0.
+        $driverHash = '89220A7865076B342892F98865F3499FB7C4CFD673159E89D352C360FD014C6A'
+        $driver = Join-Path $work 'ViGEmBus-1.22.0.exe'
+        Invoke-WebRequest -UseBasicParsing -Uri $driverUrl -OutFile $driver
+        if ((Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash -ne $driverHash) {
+            throw 'The ViGEmBus installer does not match the expected SHA-256.'
+        }
+        $signature = Get-AuthenticodeSignature -LiteralPath $driver
+        if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
+            $signature.SignerCertificate.Subject -notmatch '^CN=Nefarius Software Solutions e[.]U[.],') {
+            throw 'The ViGEmBus installer does not have a valid Nefarius signature.'
+        }
+
+        $compiledSetupDir = Join-Path $work 'setup'
+        New-Item -ItemType Directory -Path $compiledSetupDir | Out-Null
+        $setupName = "$artifactName-setup"
+        $fileVersion = $Version.Split('-')[0]
+        & $compiler "/DAppVersion=$Version" "/DFileVersion=$fileVersion" "/DBundleDir=$bundle" `
+            "/DDriverPath=$driver" "/DSetupName=$setupName" "/O$compiledSetupDir" `
+            (Join-Path $PSScriptRoot 'installer\setup.iss')
+        if ($LASTEXITCODE -ne 0) { throw 'Inno Setup could not build the installer.' }
+    }
+
     $output = New-Item -ItemType Directory -Path $OutputDirectory -Force
-    $artifact = Join-Path $output.FullName "$appName-v$Version-windows-x64"
+    $artifact = Join-Path $output.FullName $artifactName
     & $buildPython -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2], sys.argv[3])' $artifact $bundleRoot $appName
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the portable ZIP.' }
-    $zip = "$artifact.zip"
-    $sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath "$zip.sha256" -Value "$sha256  $(Split-Path -Leaf $zip)" -Encoding Ascii
-    Write-Output $zip
+    $artifacts = @("$artifact.zip")
+    if ($Installer) {
+        $setup = Join-Path $output.FullName "$setupName.exe"
+        Copy-Item -LiteralPath (Join-Path $compiledSetupDir "$setupName.exe") -Destination $setup
+        $artifacts += $setup
+    }
+    foreach ($file in $artifacts) {
+        $sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -LiteralPath "$file.sha256" -Value "$sha256  $(Split-Path -Leaf $file)" -Encoding Ascii
+        Write-Output $file
+    }
 } finally {
     if (Test-Path -LiteralPath $work -PathType Container) {
         $resolvedWork = (Resolve-Path -LiteralPath $work).ProviderPath

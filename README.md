@@ -1,41 +1,76 @@
 # GTA Chiaki Controls
 
-Usa el teclado y el mouse de Windows para controlar GTA VI desde chiaki-ng. La app convierte las entradas en un mando DualShock 4 virtual, con perfiles separados para jugar a pie y conducir.
+[English](#english) · [Español](#español) · [Русский](#русский)
 
-## Instalar en Windows x64
+Created by [@Soffizlly](https://github.com/Soffizlly).
 
-1. Instala **chiaki-ng** con su instalador para Windows y comprueba que puedes conectarte a tu PS5. [Instalación de chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
-2. Instala **ViGEmBus** con el instalador oficial si todavía no lo tienes. [Descargas de ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)
-3. En **Releases** de este repositorio, descarga `GTA-Chiaki-Controls-v0.1.0-windows-x64.zip` y extrae toda la carpeta. Abre `GTA-Chiaki-Controls.exe` junto a su carpeta `_internal`. El paquete trae su propio entorno de Python.
+## English
 
-## Jugar
+Play GTA VI on your PS5 through chiaki-ng using your PC keyboard and mouse.
 
-1. Abre tu sesión de juego en chiaki-ng. El perfil se abre **pausado**.
-2. Con la ventana de chiaki-ng al frente, pulsa **F8** para activar o pausar el perfil.
-3. Pulsa **F9** para alternar entre **A pie** y **Conducción** después de entrar o salir de un vehículo. La tecla predeterminada para entrar y salir es **F**.
-4. Usa **Alt+Tab** para cambiar de ventana y liberar el mouse. Al volver a chiaki-ng, pulsa **F8** para reactivar el perfil.
+### Install on Windows x64
 
-A pie, **WASD** mueve al personaje y el mouse controla la cámara. En conducción, **W** acelera, **S** frena o activa la marcha atrás y **A/D** gira. La ventana muestra todas las asignaciones y combinaciones en **Pestañas** o **Lista completa**. También puedes ajustar la sensibilidad del mouse.
+1. Install chiaki-ng and connect it to your PS5. [Official chiaki-ng guide](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
+2. Download and run the GTA Chiaki Controls setup. If it offers ViGEmBus, select it and finish the driver wizard. [Download Windows setup](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64-setup.exe)
+3. Open **GTA Chiaki Controls** from the Start menu. The app starts in the setup language. Change it with the language selector (**Language**, **Idioma**, or **Язык**).
 
-## Cambiar las teclas y los botones
+### Play
 
-Haz doble clic en una asignación o selecciónala y pulsa **F2**. Si la fila tiene varias teclas, elige cuál quieres cambiar. Pulsa la nueva tecla o haz clic en el campo de captura con el botón del mouse que quieras asignar. Pulsa **Guardar** para aplicar el cambio o **Usar original** para recuperar la asignación inicial.
+- **F8** activates or pauses the profile while chiaki-ng is in focus. The app starts paused.
+- **F9** switches between on-foot and driving controls after you enter or exit a vehicle.
+- **Alt+Tab** releases the mouse. Focus chiaki-ng and press **F8** to resume.
+- Double-click an assignment or select it and press **F2**. Press the new key or mouse button in the capture field, then save. Switch between **Tabs** and **Full list** to find a control.
 
-Las asignaciones se guardan en `%LOCALAPPDATA%\GTA-Chiaki-Controls\bindings.json`. Puedes copiar ese archivo para conservar tus cambios o llevarlos a otro PC.
+For the portable version, extract the entire ZIP and run `GTA-Chiaki-Controls.exe`. Install ViGEmBus separately if needed. [Download ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Official ViGEmBus installer](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
 
-## Ejecutar desde el código fuente
+## Español
 
-Desde la carpeta del repositorio, usa Python 3.13 para Windows x64 con Tkinter. Para ejecutar la app y comprobar el mando virtual, instala también ViGEmBus.
+Juega GTA VI en tu PS5 mediante chiaki-ng con el teclado y el mouse de tu PC.
+
+### Instalar en Windows x64
+
+1. Instala chiaki-ng y conéctalo a tu PS5. [Guía oficial de chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
+2. Descarga y ejecuta el instalador de GTA Chiaki Controls. Si ofrece instalar ViGEmBus, marca la opción y completa la instalación del controlador. [Descargar instalador para Windows](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64-setup.exe)
+3. Abre **GTA Chiaki Controls** desde el menú Inicio. La app se abre en el idioma que elegiste en el instalador. Cámbialo en el selector (**Language**, **Idioma** o **Язык**).
+
+### Jugar
+
+- **F8** activa o pausa el perfil con chiaki-ng al frente. La app se abre pausada.
+- **F9** cambia entre los controles a pie y de conducción después de entrar o salir de un vehículo.
+- **Alt+Tab** libera el mouse. Vuelve a chiaki-ng y pulsa **F8** para seguir jugando.
+- Haz doble clic en una asignación o selecciónala y pulsa **F2**. Pulsa la nueva tecla o botón del mouse en el campo de captura y guarda. Puedes buscar controles en **Pestañas** o **Lista completa**.
+
+Para usar la versión portátil, extrae el ZIP completo y ejecuta `GTA-Chiaki-Controls.exe`. Si hace falta, instala ViGEmBus por separado. [Descargar ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Instalador oficial de ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+
+## Русский
+
+Играйте в GTA VI на PS5 через chiaki-ng с помощью клавиатуры и мыши.
+
+### Установка на Windows x64
+
+1. Установите chiaki-ng и подключитесь к своей PS5. [Официальная инструкция по chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
+2. Скачайте и запустите установщик GTA Chiaki Controls. Если он предложит установить ViGEmBus, отметьте этот пункт и завершите установку драйвера. [Скачать установщик для Windows](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64-setup.exe)
+3. Запустите **GTA Chiaki Controls** из меню «Пуск». Приложение запускается на языке, выбранном при установке. Язык можно сменить в списке **Language**, **Idioma** или **Язык**.
+
+### Управление
+
+- **F8** включает или приостанавливает управление, когда окно chiaki-ng активно. При запуске профиль на паузе.
+- Чтобы переключить режим управления, нажмите **F9** после того, как сядете в машину или выйдете из неё.
+- **Alt+Tab** освобождает курсор. Чтобы продолжить игру, вернитесь в chiaki-ng и нажмите **F8**.
+- Дважды щёлкните по строке с нужным действием или выделите её и нажмите **F2**. Нажмите новую клавишу или щёлкните нужной кнопкой мыши в поле ввода. Сохраните изменение. Посмотреть все команды можно в режимах **Вкладки** и **Полный список**.
+
+Для портативной версии распакуйте ZIP целиком и запустите `GTA-Chiaki-Controls.exe`. Если драйвера ViGEmBus ещё нет, установите его отдельно. [Скачать ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Официальный установщик ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+
+<details>
+<summary>Build · Compilar · Сборка</summary>
+
+Windows x64 · Python 3.13 · Inno Setup 6
 
 ```powershell
 python .\controls.py
-python .\controls.py --self-test
+.\build-windows.ps1 -Version 0.2.0 -Installer
 ```
 
-Genera el paquete portátil de Windows en `dist\` con PowerShell.
+[Third-party notices · Avisos de terceros · Лицензии сторонних компонентов](THIRD_PARTY_NOTICES.md)
 
-```powershell
-.\build-windows.ps1 -Version 0.1.0
-```
-
-Los componentes incluidos y sus licencias se detallan en [Avisos de terceros](THIRD_PARTY_NOTICES.md).
+</details>
