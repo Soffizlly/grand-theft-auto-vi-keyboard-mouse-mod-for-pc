@@ -4,7 +4,10 @@ param(
     [string] $Python = 'python',
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
     [switch] $Installer,
-    [string] $InnoSetup
+    [string] $InnoSetup,
+    [ValidateSet('x64', 'arm64')]
+    [string] $Architecture = 'x64',
+    [string] $ClientDll
 )
 
 Set-StrictMode -Version Latest
@@ -12,10 +15,33 @@ $ErrorActionPreference = 'Stop'
 
 $pyInstallerVersion = '6.22.3'
 $appName = 'GTA-Chiaki-Controls'
-$client = Join-Path $PSScriptRoot 'vgamepad\win\vigem\client\x64\ViGEmClient.dll'
-$clientHash = '2BF0CB1D809039573C922737D298A1653D4DBC61408060FF45A9BCFDE82E97D2'
+$Architecture = $Architecture.ToLowerInvariant()
+$target = @{
+    x64 = @{ Python = 'win-amd64'; Machine = 0x8664 }
+    arm64 = @{ Python = 'win-arm64'; Machine = 0xAA64 }
+}[$Architecture]
+$x64ClientHash = '2BF0CB1D809039573C922737D298A1653D4DBC61408060FF45A9BCFDE82E97D2'
 $docs = @('README.md', 'CHANGELOG.md', 'LICENSE-vgamepad.txt',
     'LICENSE-ViGEmClient.txt', 'THIRD_PARTY_NOTICES.md')
+
+function Get-PeMachine([string] $Path) {
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+    try {
+        if ($reader.BaseStream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) {
+            throw "Invalid PE file: $Path"
+        }
+        $reader.BaseStream.Position = 0x3C
+        $offset = $reader.ReadUInt32()
+        if ($offset -lt 64 -or $offset -gt ($reader.BaseStream.Length - 6)) {
+            throw "Invalid PE header offset: $Path"
+        }
+        $reader.BaseStream.Position = $offset
+        if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature: $Path" }
+        return $reader.ReadUInt16()
+    } finally {
+        $reader.Dispose()
+    }
+}
 
 function Find-InnoSetup([string] $RequestedPath) {
     # Files from the signed, immutable Inno Setup 6.7.3 release.
@@ -45,10 +71,47 @@ function Find-InnoSetup([string] $RequestedPath) {
     throw 'Get official Inno Setup 6.7.3 from https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3 and pass -InnoSetup with the path to ISCC.exe.'
 }
 
-& $Python -c 'import platform, struct, sys; assert sys.platform == "win32" and platform.machine().upper() == "AMD64" and struct.calcsize("P") == 8 and sys.version_info[:2] == (3, 13), "Use Windows x64 Python 3.13."'
-if ($LASTEXITCODE -ne 0) { throw 'Use Windows x64 Python 3.13.' }
-if ((Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash -ne $clientHash) {
-    throw 'The vendored ViGEmClient.dll does not match the expected SHA-256.'
+if ($Architecture -eq 'arm64' -and $Installer) {
+    throw 'ARM64 builds can only produce the portable ZIP. Omit -Installer.'
+}
+
+$checkNativePython = @'
+import ctypes as ct
+import sys
+from sysconfig import get_platform
+
+platform, machine = sys.argv[1:]
+if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or get_platform() != platform:
+    raise SystemExit(f"Use the {platform} build of Python 3.13.")
+
+kernel = ct.WinDLL("kernel32", use_last_error=True)
+kernel.GetCurrentProcess.restype = ct.c_void_p
+query = kernel.IsWow64Process2
+query.argtypes = (ct.c_void_p, ct.POINTER(ct.c_ushort), ct.POINTER(ct.c_ushort))
+query.restype = ct.c_int
+process_machine, native_machine = ct.c_ushort(), ct.c_ushort()
+if not query(kernel.GetCurrentProcess(), ct.byref(process_machine), ct.byref(native_machine)):
+    raise ct.WinError(ct.get_last_error())
+if process_machine.value or native_machine.value != int(machine):
+    raise SystemExit(f"Run the {platform} build on native Windows hardware.")
+'@
+& $Python -c $checkNativePython $target.Python ([string] $target.Machine)
+if ($LASTEXITCODE -ne 0) { throw "Use native Windows $Architecture Python 3.13." }
+
+$client = if ($ClientDll) {
+    (Get-Item -LiteralPath $ClientDll).FullName
+} else {
+    Join-Path $PSScriptRoot "vgamepad\win\vigem\client\$Architecture\ViGEmClient.dll"
+}
+if (-not (Test-Path -LiteralPath $client -PathType Leaf)) {
+    throw "Provide the Windows $Architecture ViGEmClient.dll path with -ClientDll."
+}
+if ((Get-PeMachine $client) -ne $target.Machine) {
+    throw "ViGEmClient.dll does not target Windows $Architecture."
+}
+$clientHash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash
+if ($Architecture -eq 'x64' -and $clientHash -ne $x64ClientHash) {
+    throw 'The x64 ViGEmClient.dll does not match the expected SHA-256.'
 }
 $compiler = if ($Installer) { Find-InnoSetup $InnoSetup }
 
@@ -64,13 +127,15 @@ try {
     & $buildPython -m pip --isolated --disable-pip-version-check install --require-virtualenv --index-url https://pypi.org/simple/ --only-binary=:all: "pyinstaller==$pyInstallerVersion"
     if ($LASTEXITCODE -ne 0) { throw 'Could not install PyInstaller in the build environment.' }
 
+    $buildClient = Join-Path $work 'ViGEmClient.dll'
+    Copy-Item -LiteralPath $client -Destination $buildClient
     $bundleRoot = Join-Path $work 'dist'
     $bundle = Join-Path $bundleRoot $appName
     $arguments = @(
         '-m', 'PyInstaller', '--clean', '--noconfirm', '--windowed', '--onedir', '--noupx',
         '--name', $appName, '--specpath', $work, '--distpath', $bundleRoot,
         '--workpath', (Join-Path $work 'build'),
-        '--add-binary', "$client;vgamepad/win/vigem/client/x64",
+        '--add-binary', "$buildClient;vgamepad/win/vigem/client/$Architecture",
         (Join-Path $PSScriptRoot 'controls.py')
     )
     $previousPyInstallerCache = $env:PYINSTALLER_CONFIG_DIR
@@ -84,12 +149,17 @@ try {
         Pop-Location
     }
 
-    $bundledClient = Join-Path $bundle '_internal\vgamepad\win\vigem\client\x64\ViGEmClient.dll'
-    if ((Get-FileHash -LiteralPath $bundledClient -Algorithm SHA256).Hash -ne $clientHash) {
-        throw 'The bundled ViGEmClient.dll does not match the source DLL.'
+    $bundledClient = Join-Path $bundle "_internal\vgamepad\win\vigem\client\$Architecture\ViGEmClient.dll"
+    if ((Get-PeMachine $bundledClient) -ne $target.Machine -or
+        (Get-FileHash -LiteralPath $bundledClient -Algorithm SHA256).Hash -ne $clientHash) {
+        throw 'The bundled ViGEmClient.dll does not match the source DLL and target architecture.'
     }
 
     $exe = Join-Path $bundle "$appName.exe"
+    if ((Get-PeMachine $exe) -ne $target.Machine) {
+        throw "The bundled executable does not target Windows $Architecture."
+    }
+    Write-Output "Verified Windows $Architecture executable and bundled ViGEmClient.dll SHA-256: $clientHash"
     $check = Start-Process -FilePath $exe -ArgumentList '--bundle-check' -WindowStyle Hidden -PassThru
     if (-not $check.WaitForExit(30000)) {
         Stop-Process -Id $check.Id -ErrorAction SilentlyContinue
@@ -114,7 +184,7 @@ try {
     }
     Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pyinstaller/pyinstaller/v$pyInstallerVersion/COPYING.txt" -OutFile (Join-Path $bundle 'LICENSE-PyInstaller.txt')
 
-    $artifactName = "$appName-v$Version-windows-x64"
+    $artifactName = "$appName-v$Version-windows-$Architecture"
     if ($Installer) {
         $driverUrl = 'https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe'
         # SHA-256 published by the Microsoft WinGet package ViGEm.ViGEmBus 1.22.0.

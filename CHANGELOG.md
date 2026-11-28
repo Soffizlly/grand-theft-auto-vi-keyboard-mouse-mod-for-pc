@@ -2,6 +2,7 @@
 
 ## v0.2.0
 
+- Added a native Windows ARM64 portable build and clearer architecture labels for downloads. ARM64 gameplay remains untested.
 - English, Spanish and Russian are available in the app and its setup wizard.
 - The app uses the language chosen in setup, or the Windows display language when using the portable ZIP. The language picker updates the interface immediately and saves your choice.
 - The remapping table and editor display Unicode key labels for the active Windows keyboard layout, including Cyrillic.

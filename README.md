@@ -25,6 +25,8 @@ Play GTA VI on your PS5 through chiaki-ng using your PC keyboard and mouse.
 
 For the portable version, extract the entire ZIP and run `GTA-Chiaki-Controls.exe`. Install ViGEmBus separately if needed. [Download ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Official ViGEmBus installer](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
 
+On Windows 11 ARM64, use the [native portable build (untested in-game)](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-arm64.zip).
+
 ## Español
 
 Juega GTA VI en tu PS5 mediante chiaki-ng con el teclado y el mouse de tu PC.
@@ -46,6 +48,8 @@ Juega GTA VI en tu PS5 mediante chiaki-ng con el teclado y el mouse de tu PC.
 
 Para usar la versión portátil, extrae el ZIP completo y ejecuta `GTA-Chiaki-Controls.exe`. Si hace falta, instala ViGEmBus por separado. [Descargar ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Instalador oficial de ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
 
+En Windows 11 ARM64, usa la [versión portable nativa (sin probar en juego)](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-arm64.zip).
+
 ## Русский
 
 Играйте в GTA VI на PS5 через chiaki-ng с помощью клавиатуры и мыши.
@@ -66,6 +70,8 @@ Para usar la versión portátil, extrae el ZIP completo y ejecuta `GTA-Chiaki-Co
 - Дважды щёлкните по строке с нужным действием или выделите её и нажмите **F2**. Нажмите новую клавишу или щёлкните нужной кнопкой мыши в поле ввода. Сохраните изменение. Посмотреть все команды можно в режимах **Вкладки** и **Полный список**.
 
 Для портативной версии распакуйте ZIP целиком и запустите `GTA-Chiaki-Controls.exe`. Если драйвера ViGEmBus ещё нет, установите его отдельно. [Скачать ZIP](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-x64.zip) · [Официальный установщик ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+
+Для Windows 11 ARM64 есть [нативная портативная версия (в игре не проверялась)](https://github.com/Soffizlly/gta-chiaki-controls/releases/download/v0.2.0/GTA-Chiaki-Controls-v0.2.0-windows-arm64.zip).
 
 <details>
 <summary>Build · Compilar · Сборка</summary>
