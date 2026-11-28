@@ -1,5 +1,6 @@
-﻿#define AppName "GTA-Chiaki-Controls"
-#define AppExe AppName + ".exe"
+﻿#define AppSlug "GTA-Chiaki-Controls"
+#define AppName "GTA Chiaki Controls"
+#define AppExe AppSlug + ".exe"
 #define AppRepo "https://github.com/Soffizlly/gta-chiaki-controls"
 #define ChiakiReleases "https://github.com/chiaki-ng/chiaki-ng/releases/latest"
 #define DriverExe "ViGEmBus-1.22.0.exe"
@@ -13,9 +14,9 @@ VersionInfoProductName={#AppName}
 VersionInfoCompany=@Soffizlly
 AppPublisher=@Soffizlly
 AppPublisherURL={#AppRepo}
-AppSupportURL={#AppRepo}/issues
+AppSupportURL={#AppRepo}/blob/main/README.md
 AppUpdatesURL={#AppRepo}/releases/latest
-DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultDirName={localappdata}\Programs\{#AppSlug}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
@@ -46,9 +47,9 @@ russian.InstallDriver=Установить драйвер ViGEmBus (требую
 english.GetChiaki=Download chiaki-ng (installed separately)
 spanish.GetChiaki=Descargar chiaki-ng (se instala por separado)
 russian.GetChiaki=Скачать chiaki-ng (устанавливается отдельно)
-english.LaunchProfile=Open GTA-Chiaki-Controls
-spanish.LaunchProfile=Abrir GTA-Chiaki-Controls
-russian.LaunchProfile=Открыть GTA-Chiaki-Controls
+english.LaunchProfile=Open GTA Chiaki Controls
+spanish.LaunchProfile=Abrir GTA Chiaki Controls
+russian.LaunchProfile=Открыть GTA Chiaki Controls
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -78,7 +79,7 @@ begin
   if (CurStep <> ssPostInstall) or WizardSilent then
     Exit;
 
-  SettingsDir := ExpandConstant('{localappdata}\{#AppName}');
+  SettingsDir := ExpandConstant('{localappdata}\{#AppSlug}');
   LanguageFile := AddBackslash(SettingsDir) + 'language.txt';
   if FileExists(LanguageFile) then
     Exit;
