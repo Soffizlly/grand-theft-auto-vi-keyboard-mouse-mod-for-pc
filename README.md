@@ -8,6 +8,8 @@ Created by [@Soffizlly](https://github.com/Soffizlly).
 
 Play GTA VI on your PS5 through chiaki-ng using your PC keyboard and mouse.
 
+**Linux and macOS support is coming soon.**
+
 ### Install on Windows x64
 
 1. Install chiaki-ng and connect it to your PS5. [Official chiaki-ng guide](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
@@ -27,6 +29,8 @@ For the portable version, extract the entire ZIP and run `GTA-Chiaki-Controls.ex
 
 Juega GTA VI en tu PS5 mediante chiaki-ng con el teclado y el mouse de tu PC.
 
+**Soporte para Linux y macOS, próximamente.**
+
 ### Instalar en Windows x64
 
 1. Instala chiaki-ng y conéctalo a tu PS5. [Guía oficial de chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/)
@@ -45,6 +49,8 @@ Para usar la versión portátil, extrae el ZIP completo y ejecuta `GTA-Chiaki-Co
 ## Русский
 
 Играйте в GTA VI на PS5 через chiaki-ng с помощью клавиатуры и мыши.
+
+**Поддержка Linux и macOS скоро появится.**
 
 ### Установка на Windows x64
 
