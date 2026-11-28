@@ -7,6 +7,7 @@ import vgamepad.win.vigem_client as vcli
 import ctypes
 from ctypes import CFUNCTYPE, c_void_p, c_ubyte
 from abc import ABC, abstractmethod
+from functools import cache
 from inspect import signature  # Check if user defined callback function is legal
 
 
@@ -45,13 +46,15 @@ class VBus:
         vcli.vigem_free(self._busp)
 
 
-# We instantiate a single global VBus for all controllers
-VBUS = VBus()
+@cache
+def _get_bus():
+    # Share a connection without requiring an installed driver at import time.
+    return VBus()
 
 
 class VGamepad(ABC):
     def __init__(self):
-        self.vbus = VBUS
+        self.vbus = _get_bus()
         self._busp = self.vbus.get_busp()
         self._devicep = self.target_alloc()
         self.CMPFUNC = CFUNCTYPE(None, c_void_p, c_void_p, c_ubyte, c_ubyte, c_ubyte, c_void_p)
@@ -60,8 +63,9 @@ class VGamepad(ABC):
         assert vcli.vigem_target_is_attached(self._devicep), "The virtual device could not connect to ViGEmBus."
 
     def __del__(self):
-        vcli.vigem_target_remove(self._busp, self._devicep)
-        vcli.vigem_target_free(self._devicep)
+        if getattr(self, "_devicep", None):
+            vcli.vigem_target_remove(self._busp, self._devicep)
+            vcli.vigem_target_free(self._devicep)
 
     def get_vid(self):
         """
