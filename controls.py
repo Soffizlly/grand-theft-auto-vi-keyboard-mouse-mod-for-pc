@@ -11,6 +11,12 @@ from tkinter import messagebox, ttk
 import traceback
 import winsound
 
+if __name__ == "__main__" and "--bundle-check" in sys.argv:
+    bundle_check_log = os.environ.get("GTA_BUNDLE_CHECK_LOG")
+    if bundle_check_log:
+        sys.stderr = open(bundle_check_log, "w", encoding="utf-8", buffering=1)
+        sys.stderr.write("The frozen Python entry point started.\n")
+
 from control_reference import DEFAULT_BINDINGS, add_control_reference
 from i18n import LANGUAGE_NAMES, Language
 from key_bindings import KeyBindings, MOUSE_LEFT_CODE, MOUSE_MIDDLE_CODE, MOUSE_RIGHT_CODE

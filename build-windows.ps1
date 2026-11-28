@@ -160,12 +160,25 @@ try {
         throw "The bundled executable does not target Windows $Architecture."
     }
     Write-Output "Verified Windows $Architecture executable and bundled ViGEmClient.dll SHA-256: $clientHash"
-    $check = Start-Process -FilePath $exe -ArgumentList '--bundle-check' -WindowStyle Hidden -PassThru
-    if (-not $check.WaitForExit(30000)) {
-        Stop-Process -Id $check.Id -ErrorAction SilentlyContinue
-        throw 'The packaged startup check did not exit.'
+    $checkLog = Join-Path $work 'bundle-check.log'
+    $previousCheckLog = $env:GTA_BUNDLE_CHECK_LOG
+    try {
+        $env:GTA_BUNDLE_CHECK_LOG = $checkLog
+        $check = Start-Process -FilePath $exe -ArgumentList '--bundle-check' -WindowStyle Hidden -PassThru
+        $exited = $check.WaitForExit(30000)
+        if (-not $exited) { Stop-Process -Id $check.Id -ErrorAction SilentlyContinue }
+        if (-not $exited -or $check.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $checkLog) {
+                Get-Content -LiteralPath $checkLog
+            } else {
+                Write-Output 'The bundled executable did not reach the Python entry point.'
+            }
+            if (-not $exited) { throw 'The packaged startup check did not exit.' }
+            throw "The packaged startup check failed ($($check.ExitCode))."
+        }
+    } finally {
+        $env:GTA_BUNDLE_CHECK_LOG = $previousCheckLog
     }
-    if ($check.ExitCode -ne 0) { throw "The packaged startup check failed ($($check.ExitCode))." }
 
     foreach ($doc in $docs) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $doc) -Destination $bundle

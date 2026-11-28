@@ -37,6 +37,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native Python and Tcl/Tk are required.' }
           $client = Join-Path $env:RUNNER_TEMP 'ViGEmClient.dll'
           .\scripts\build-vigem-arm64.ps1 -OutputFile $client
+          $clientFolder = 'vgamepad/win/vigem/client/arm64'
+          New-Item -ItemType Directory -Path $clientFolder -Force | Out-Null
+          Copy-Item -LiteralPath $client -Destination (Join-Path $clientFolder 'ViGEmClient.dll')
+          python -B .\controls.py --bundle-check
+          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 startup from source failed.' }
           .\build-windows.ps1 -Version $env:GTA_VERSION -Architecture arm64 -ClientDll $client
       - name: Save the tested portable package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
