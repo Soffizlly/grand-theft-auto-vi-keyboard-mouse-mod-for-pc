@@ -1,7 +1,7 @@
 ﻿#define AppSlug "GTA-Chiaki-Controls"
 #define AppName "GTA Chiaki Controls"
 #define AppExe AppSlug + ".exe"
-#define AppRepo "https://github.com/Soffizlly/gta-chiaki-controls"
+#define AppRepo "https://github.com/Soffizlly/grand-theft-auto-vi-keyboard-mouse-mod-for-pc"
 #define ChiakiReleases "https://github.com/chiaki-ng/chiaki-ng/releases/latest"
 #define DriverExe "ViGEmBus-1.22.0.exe"
 

@@ -1,5 +1,9 @@
 # Cambios del perfil de GTA
 
+## Unreleased
+
+- Renamed the GitHub repository and updated the download and installer links.
+
 ## v0.2.0
 
 - Added a native Windows ARM64 portable build and clearer architecture labels for downloads. ARM64 gameplay remains untested.
