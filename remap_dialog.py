@@ -7,6 +7,7 @@ from key_bindings import (
     MOUSE_LEFT_CODE,
     MOUSE_MIDDLE_CODE,
     MOUSE_RIGHT_CODE,
+    SHORTCUTS,
     is_bindable,
     key_name,
     normalize,
@@ -36,7 +37,9 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
 
     canonical = choices[0][0]
     candidate = None
-    captured_text = tk.StringVar(master=dialog, value=text("Pulsa una tecla o haz clic aquí"))
+    keyboard_only = scope == SHORTCUTS
+    capture_hint = text("Pulsa una tecla" if keyboard_only else "Pulsa una tecla o haz clic aquí")
+    captured_text = tk.StringVar(master=dialog, value=capture_hint)
     feedback = tk.StringVar(master=dialog)
 
     selector = None
@@ -53,9 +56,10 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
     ttk.Label(frame, text=text("Nueva asignación")).grid(row=4, column=0, sticky="w", padx=(0, 12), pady=(7, 0))
     capture = ttk.Entry(frame, textvariable=captured_text, state="readonly", width=30)
     capture.grid(row=4, column=1, sticky="ew", pady=(7, 0))
-    ttk.Label(frame, text=text("Acepta clic izquierdo, derecho o central en el campo.")).grid(
-        row=5, columnspan=2, sticky="w", pady=(6, 0)
-    )
+    if not keyboard_only:
+        ttk.Label(frame, text=text("Acepta clic izquierdo, derecho o central en el campo.")).grid(
+            row=5, columnspan=2, sticky="w", pady=(6, 0)
+        )
     ttk.Label(frame, textvariable=feedback, wraplength=380).grid(
         row=6, columnspan=2, sticky="w", pady=(6, 0)
     )
@@ -82,6 +86,10 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
             return
         if conflicts:
             other_scope, other_key = conflicts[0]
+            if not is_bindable(bindings.physical(scope, canonical), other_scope):
+                feedback.set(text("La tecla no se puede intercambiar con ese control. Elige otra."))
+                capture.focus_set()
+                return
             swap = messagebox.askyesno(
                 text("Intercambiar asignaciones"),
                 text(
@@ -110,7 +118,7 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
         close()
         on_saved()
 
-    save_button = ttk.Button(buttons, text=text("Guardar"), command=save, state="disabled")
+    save_button = ttk.Button(buttons, text=text("Aplicar"), command=save, state="disabled")
     save_button.pack(side="right")
     save_button.bind("<Return>", lambda _event: save())
     ttk.Button(buttons, text=text("Cancelar"), command=close).pack(side="right", padx=(0, 8))
@@ -118,7 +126,7 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
     def show_candidate(code):
         nonlocal candidate
         code = normalize(code)
-        if not is_bindable(code):
+        if not is_bindable(code, scope):
             feedback.set(text("Esa tecla está reservada o no se puede asignar. Prueba otra entrada."))
             return "break"
         candidate = code
@@ -139,7 +147,7 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
         current = bindings.physical(scope, canonical)
         candidate = None
         current_label.configure(text=text("Asignación actual · {current}", current=key_name(current, text)))
-        captured_text.set(text("Pulsa una tecla o haz clic aquí"))
+        captured_text.set(capture_hint)
         feedback.set("")
         save_button.state(["disabled"])
         restore_button.state(["disabled"] if current == canonical else ["!disabled"])
@@ -148,12 +156,13 @@ def edit_binding(parent, bindings, scope, choices, action, on_saved, language):
     if selector is not None:
         selector.bind("<<ComboboxSelected>>", select_control)
     capture.bind("<KeyPress>", lambda event: show_candidate(event.keycode))
-    for mouse_button, code in (
-        (1, MOUSE_LEFT_CODE),
-        (2, MOUSE_MIDDLE_CODE),
-        (3, MOUSE_RIGHT_CODE),
-    ):
-        capture.bind(f"<ButtonPress-{mouse_button}>", lambda _event, code=code: show_candidate(code))
+    if not keyboard_only:
+        for mouse_button, code in (
+            (1, MOUSE_LEFT_CODE),
+            (2, MOUSE_MIDDLE_CODE),
+            (3, MOUSE_RIGHT_CODE),
+        ):
+            capture.bind(f"<ButtonPress-{mouse_button}>", lambda _event, code=code: show_candidate(code))
     dialog.bind("<Escape>", lambda _event: close())
     dialog.protocol("WM_DELETE_WINDOW", close)
     select_control()

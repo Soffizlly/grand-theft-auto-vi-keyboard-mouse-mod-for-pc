@@ -5,18 +5,26 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
-import tempfile
+
+from settings_storage import (
+    DEFAULT_SENSITIVITY, profile_document, read_profile, valid_sensitivity, write_json,
+)
 
 
 SHARED = "Ambos modos"
 FOOT = "A pie"
 DRIVE = "Conducción"
+SHORTCUTS = "Atajos"
+TOGGLE_KEY = 0x77
+MODE_KEY = 0x78
 MOUSE_LEFT_CODE = 0x101
 MOUSE_RIGHT_CODE = 0x102
 MOUSE_MIDDLE_CODE = 0x103
 
-_SCOPES = (SHARED, FOOT, DRIVE)
+_SCOPES = (SHARED, FOOT, DRIVE, SHORTCUTS)
+_ALL_MODE_SCOPES = {SHARED, SHORTCUTS}
 _MOUSE_CODES = {MOUSE_LEFT_CODE, MOUSE_RIGHT_CODE, MOUSE_MIDDLE_CODE}
+_UNSUPPORTED_SHORTCUTS = _MOUSE_CODES | {0x11}
 _NORMALIZED_KEYS = {0xA0: 0x10, 0xA1: 0x10, 0xA2: 0x11, 0xA3: 0x11}
 _KEY_NAMES = {
     0x08: "Retroceso",
@@ -56,7 +64,7 @@ _SUPPORTED_KEYS = {
     *range(0x60, 0x6A),
     *range(0x70, 0x88),
     *_OEM_KEYS,
-} - {0x77, 0x78}
+}
 
 
 def normalize(physical: int) -> int:
@@ -64,8 +72,11 @@ def normalize(physical: int) -> int:
     return _NORMALIZED_KEYS.get(physical, physical)
 
 
-def is_bindable(physical: int) -> bool:
-    return type(physical) is int and normalize(physical) in _SUPPORTED_KEYS
+def is_bindable(physical: int, scope: str = SHARED) -> bool:
+    if type(physical) is not int:
+        return False
+    key = normalize(physical)
+    return key in _SUPPORTED_KEYS and (scope != SHORTCUTS or key not in _UNSUPPORTED_SHORTCUTS)
 
 
 if os.name == "nt":
@@ -120,23 +131,46 @@ def key_name(physical: int, translate=None) -> str:
 
 
 class KeyBindings:
-    def __init__(self, path: str | Path, defaults: dict[str, set[int]]):
+    def __init__(
+        self, path: str | Path, defaults: dict[str, set[int]], *,
+        legacy_path: Path | None = None, legacy_sensitivity: float = DEFAULT_SENSITIVITY,
+    ):
         self.path = Path(path)
         self._defaults = {
             scope: {key: normalize(key) for key in sorted(defaults.get(scope, ()))}
             for scope in _SCOPES
         }
-        self._assignments = self._defaults
-        self._lookups = self._build_lookups(self._defaults)
+        self._defaults[SHORTCUTS] = {TOGGLE_KEY: TOGGLE_KEY, MODE_KEY: MODE_KEY}
+        self.sensitivity = legacy_sensitivity if valid_sensitivity(legacy_sensitivity) else DEFAULT_SENSITIVITY
+        self._assignments = self._load_profile(legacy_path)
+        self._lookups = self._build_lookups(self._assignments)
 
-        saved = self._load_overrides()
+    def _load_profile(self, legacy_path: Path | None) -> dict[str, dict[int, int]]:
         try:
-            lookups = self._build_lookups(saved)
-        except ValueError:
-            # Falling back avoids ambiguity if a damaged file created duplicate inputs.
-            return
-        self._assignments = saved
-        self._lookups = lookups
+            saved = read_profile(self.path)
+        except FileNotFoundError:
+            if legacy_path is None:
+                raise
+            assignments = self._load_legacy(legacy_path)
+            try:
+                self._save(assignments, self.sensitivity, replace=False)
+            except FileExistsError:
+                saved = read_profile(self.path)
+            else:
+                return assignments
+        self.sensitivity = saved["sensitivity"]
+        return self._apply_overrides(saved["bindings"], strict=True)
+
+    def set_sensitivity(self, value: float) -> None:
+        if not valid_sensitivity(value):
+            raise ValueError("Invalid mouse sensitivity.")
+        if value != self.sensitivity:
+            self._save(self._assignments, value)
+            self.sensitivity = value
+
+    def snapshot(self) -> dict:
+        """Return a complete profile document independent of the file on disk."""
+        return self._document(self._assignments, self.sensitivity)
 
     def physical(self, scope: str, canonical: int) -> int:
         return self._assignments[scope][canonical]
@@ -161,7 +195,7 @@ class KeyBindings:
         return tuple(
             (other_scope, other_key)
             for other_scope, entries in self._assignments.items()
-            if scope == SHARED or other_scope == SHARED or other_scope == scope
+            if scope in _ALL_MODE_SCOPES or other_scope in _ALL_MODE_SCOPES or other_scope == scope
             for other_key, value in entries.items()
             if (other_scope, other_key) != (scope, canonical) and value == physical
         )
@@ -169,7 +203,7 @@ class KeyBindings:
     def assign(self, scope: str, canonical: int, new_physical: int, swap: bool = False) -> None:
         if canonical not in self._defaults.get(scope, {}):
             raise ValueError("Este control no admite reasignación.")
-        if not is_bindable(new_physical):
+        if not is_bindable(new_physical, scope):
             raise ValueError("Esta tecla está reservada o no se puede asignar.")
         new_physical = normalize(new_physical)
         previous = self.physical(scope, canonical)
@@ -184,44 +218,67 @@ class KeyBindings:
         updated[scope][canonical] = new_physical
         if conflicts:
             other_scope, other_key = conflicts[0]
+            if not is_bindable(previous, other_scope):
+                raise ValueError("Esta tecla está reservada o no se puede asignar.")
             updated[other_scope][other_key] = previous
         lookups = self._build_lookups(updated)
-        self._save(updated)
+        self._save(updated, self.sensitivity)
         self._assignments = updated
         self._lookups = lookups
 
     def _build_lookups(self, assignments: dict[str, dict[int, int]]) -> dict[bool, dict[int, int]]:
         lookups = {}
         for driving, mode in ((False, FOOT), (True, DRIVE)):
+            used = set()
             lookup = {}
-            for scope in (SHARED, mode):
+            for scope in (SHORTCUTS, SHARED, mode):
                 for canonical, physical in assignments[scope].items():
-                    if physical in lookup:
+                    if physical in used:
                         raise ValueError(f"El cambio repetiría {key_name(physical)} en {mode.lower()}.")
-                    lookup[physical] = canonical
+                    used.add(physical)
+                    if scope != SHORTCUTS:
+                        lookup[physical] = canonical
             lookups[driving] = lookup
         return lookups
 
-    def _load_overrides(self) -> dict[str, dict[int, int]]:
-        assignments = {scope: entries.copy() for scope, entries in self._defaults.items()}
+    def _load_legacy(self, path: Path) -> dict[str, dict[int, int]]:
         try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, ValueError):
-            return assignments
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError, RecursionError):
+            return self._defaults
         if not isinstance(saved, dict):
-            return assignments
-
-        for scope, entries in assignments.items():
-            overrides = saved.get(scope)
-            if not isinstance(overrides, dict):
-                continue
-            for canonical in entries:
-                value = overrides.get(str(canonical))
-                if is_bindable(value):
-                    entries[canonical] = normalize(value)
+            return self._defaults
+        # The previous profile format reserved both shortcut keys.
+        assignments = self._apply_overrides(saved, strict=False)
+        try:
+            self._build_lookups(assignments)
+        except ValueError:
+            return self._defaults
         return assignments
 
-    def _save(self, assignments: dict[str, dict[int, int]]) -> None:
+    def _apply_overrides(self, saved: dict, *, strict: bool) -> dict[str, dict[int, int]]:
+        assignments = {scope: entries.copy() for scope, entries in self._defaults.items()}
+        for scope, overrides in saved.items():
+            entries = assignments.get(scope)
+            if entries is None or (not strict and scope == SHORTCUTS):
+                if strict:
+                    raise ValueError("Invalid profile binding scope.")
+                continue
+            if not isinstance(overrides, dict):
+                if strict:
+                    raise ValueError("Invalid profile binding section.")
+                continue
+            canonical_keys = {str(key): key for key in entries}
+            for canonical_string, value in overrides.items():
+                canonical = canonical_keys.get(canonical_string)
+                supported = canonical is not None and is_bindable(value, scope)
+                if supported and (strict or value not in (TOGGLE_KEY, MODE_KEY)):
+                    entries[canonical] = normalize(value)
+                elif strict:
+                    raise ValueError("Invalid key in profile bindings.")
+        return assignments
+
+    def _document(self, assignments: dict[str, dict[int, int]], sensitivity: float) -> dict:
         overrides = {
             scope: {
                 str(canonical): physical
@@ -231,22 +288,8 @@ class KeyBindings:
             for scope, entries in assignments.items()
         }
 
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=self.path.parent,
-                prefix=f".{self.path.name}.", suffix=".tmp", delete=False,
-            ) as stream:
-                temporary = Path(stream.name)
-                json.dump(
-                    {scope: entries for scope, entries in overrides.items() if entries},
-                    stream, ensure_ascii=False, indent=2,
-                )
-                stream.write("\n")
-            os.replace(temporary, self.path)
-        finally:
-            if temporary is not None:
-                try:
-                    temporary.unlink(missing_ok=True)
-                except OSError:
-                    pass
+        overrides = {scope: entries for scope, entries in overrides.items() if entries}
+        return profile_document(sensitivity, overrides)
+
+    def _save(self, assignments: dict[str, dict[int, int]], sensitivity: float, *, replace: bool = True) -> None:
+        write_json(self.path, self._document(assignments, sensitivity), replace=replace)

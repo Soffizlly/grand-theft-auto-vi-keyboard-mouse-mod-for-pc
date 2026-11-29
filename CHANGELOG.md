@@ -1,8 +1,12 @@
 # Cambios del perfil de GTA
 
-## Unreleased
+## v0.3.0
 
 - Renamed the GitHub repository and updated the download and installer links.
+- Added named profiles with separate key bindings, shortcuts and mouse sensitivity. Each profile saves changes automatically. Import and export share profiles as `.gtk` files.
+- The shortcuts for activating the remapper and changing modes are editable. Their default keys are F8 and F9.
+- Existing key bindings and mouse sensitivity carry over to the default profile. The app remembers the active profile and saves its controls view separately.
+- Added a button that checks GitHub for a newer version and offers to open its download page.
 
 ## v0.2.0
 

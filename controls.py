@@ -4,11 +4,15 @@ from ctypes import wintypes as wt
 import math
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import traceback
+import webbrowser
 import winsound
 
 if __name__ == "__main__" and "--bundle-check" in sys.argv:
@@ -17,10 +21,15 @@ if __name__ == "__main__" and "--bundle-check" in sys.argv:
         sys.stderr = open(bundle_check_log, "w", encoding="utf-8", buffering=1)
         sys.stderr.write("The frozen Python entry point started.\n")
 
+from app_updates import APP_VERSION, find_update, release_url
 from control_reference import DEFAULT_BINDINGS, add_control_reference
 from i18n import LANGUAGE_NAMES, Language
-from key_bindings import KeyBindings, MOUSE_LEFT_CODE, MOUSE_MIDDLE_CODE, MOUSE_RIGHT_CODE
+from key_bindings import (
+    KeyBindings, MODE_KEY, MOUSE_LEFT_CODE, MOUSE_MIDDLE_CODE, MOUSE_RIGHT_CODE,
+    SHORTCUTS, TOGGLE_KEY, key_name, normalize,
+)
 from profile import GAME_KEYS, MOUSE_RIGHT, make_report
+from settings_storage import MAX_SENSITIVITY, MIN_SENSITIVITY, ProfileStore, load_preferences, write_json
 from vgamepad import VDS4Gamepad
 
 
@@ -35,7 +44,6 @@ WM_INPUTLANGCHANGE = 0x0051
 WM_INPUT = 0x00FF
 WM_KEYDOWN = 0x0100
 WM_SYSKEYDOWN = 0x0104
-VK_F8, VK_F9 = 0x77, 0x78
 VK_ALT, VK_WIN_LEFT, VK_WIN_RIGHT = 0x12, 0x5B, 0x5C
 CTRL_KEYS = {0x11, 0xA2, 0xA3}
 MOVEMENT_KEYS = {ord(key) for key in "WASD"}
@@ -144,11 +152,19 @@ def button_values(held, pulses, now):
 
 
 class Mapper:
-    def __init__(self, root, language=None):
+    def __init__(self, root, language=None, *, data_dir=APP_DATA, legacy_bindings=None):
         self.root = root
-        self.language = language if language is not None else Language(APP_DATA / "language.txt")
+        self.data_dir = data_dir
+        self.language = language if language is not None else Language(data_dir / "language.txt")
         self.layout_changed = False
-        self.bindings = KeyBindings(APP_DATA / "bindings.json", DEFAULT_BINDINGS)
+        self.preferences_path = data_dir / "settings.json"
+        self.saved_preferences = load_preferences(self.preferences_path)
+        self.profiles = ProfileStore(data_dir / "profiles")
+        current_bindings = data_dir / "bindings.json"
+        if current_bindings.exists() or legacy_bindings is None:
+            legacy_bindings = current_bindings
+        self.profile_name, self.bindings = self.open_current_profile(legacy_bindings)
+        self.sensitivity_job = None
         self.gamepad = None
         self.enabled = False
         self.driving = False
@@ -179,7 +195,8 @@ class Mapper:
         frame = ttk.Frame(root, padding=padding)
         frame.grid(sticky="nsew")
         self.status = tk.StringVar(master=root)
-        self.sensitivity = tk.DoubleVar(master=root, value=1.0)
+        self.sensitivity = tk.DoubleVar(master=root, value=self.bindings.sensitivity)
+        self.view = tk.StringVar(master=root, value=self.saved_preferences["view"])
         frame.columnconfigure(0, weight=1)
 
         localized = self.language.label
@@ -187,10 +204,10 @@ class Mapper:
         header.grid(sticky="ew")
         localized(ttk.Label(header, font=("Segoe UI", 16, "bold")), "Controles de GTA VI").pack(side="left")
         ttk.Label(header, textvariable=self.status, font=("Segoe UI", 10, "bold")).pack(side="right")
-        localized(ttk.Label(frame), "Con chiaki-ng al frente, pulsa F8 para activar o pausar el perfil.").grid(
-            sticky="w", pady=(6, 2)
-        )
-        localized(ttk.Label(frame), "F9 alterna entre a pie y conducción · Alt+Tab libera el mouse").grid(sticky="w")
+        self.activate_hint = ttk.Label(frame)
+        self.activate_hint.grid(sticky="w", pady=(6, 2))
+        self.mode_hint = ttk.Label(frame)
+        self.mode_hint.grid(sticky="w")
         localized(ttk.Label(frame), "Doble clic o F2 para cambiar una asignación.").grid(sticky="w", pady=(4, 0))
 
         language_row = ttk.Frame(frame)
@@ -204,16 +221,36 @@ class Mapper:
         self.language_picker.bind("<<ComboboxSelected>>", self.select_language)
         localized(ttk.Label(language_row), "Hecho por @Soffizlly").pack(side="right")
 
+        profile_row = ttk.Frame(frame)
+        profile_row.grid(sticky="ew", pady=(10, 2))
+        localized(ttk.Label(profile_row), "Perfil").pack(side="left", padx=(0, 10))
+        self.profile_picker = ttk.Combobox(profile_row, state="readonly", width=23)
+        self.profile_picker.pack(side="left", padx=(0, 8), fill="x", expand=True)
+        self.profile_picker.bind("<<ComboboxSelected>>", self.select_profile)
+        for label, command in (
+            ("Nuevo", self.new_profile), ("Importar", self.import_profile), ("Exportar", self.export_profile),
+        ):
+            localized(ttk.Button(profile_row, command=command), label).pack(side="left", padx=(0, 4))
+        self.refresh_profiles()
+
         reference, extra_table_height, self.refresh_reference = add_control_reference(
-            frame, self.bindings, self.language
+            frame, lambda: self.bindings, self.language, self.view, on_saved=self.refresh_shortcuts,
         )
         localized(ttk.Label(frame), "Las acciones varían según el esquema de mando de GTA VI.").grid(sticky="w")
 
         footer = ttk.Frame(frame)
         footer.grid(sticky="ew", pady=(12, 0))
         localized(ttk.Label(footer), "Sensibilidad del mouse").pack(side="left")
-        ttk.Scale(footer, from_=0.35, to=2.50, variable=self.sensitivity, length=160).pack(side="left", padx=10)
+        ttk.Scale(
+            footer, from_=MIN_SENSITIVITY, to=MAX_SENSITIVITY, variable=self.sensitivity, length=160,
+        ).pack(side="left", padx=10)
         localized(ttk.Button(footer, command=self.close), "Cerrar").pack(side="right")
+        self.update_button = localized(
+            ttk.Button(footer, command=self.check_for_updates), "Buscar actualizaciones",
+        )
+        self.update_button.pack(side="right", padx=(0, 8))
+        self.sensitivity.trace_add("write", self.schedule_sensitivity_save)
+        self.view.trace_add("write", self.save_view)
 
         def update_minimum():
             root.update_idletasks()
@@ -222,13 +259,211 @@ class Mapper:
 
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.update_status()
+        self.refresh_shortcuts()
         self.language.on_change(self.update_status)
+        self.language.on_change(self.refresh_shortcuts)
         update_minimum()
         self.language.on_change(update_minimum)
         screen_width = max(root.minsize()[0], root.winfo_screenwidth() - 48)
         screen_height = max(root.minsize()[1], root.winfo_screenheight() - 72)
         root.geometry(f"{min(root.winfo_reqwidth(), screen_width)}x{min(root.winfo_reqheight(), screen_height)}")
         self.hwnd = root.winfo_id()
+
+    def open_current_profile(self, legacy_bindings):
+        selected = self.saved_preferences["profile"]
+        default = self.profiles.default_name
+        name = default
+        if selected != default:
+            try:
+                return selected, KeyBindings(self.profiles.path(selected), DEFAULT_BINDINGS)
+            except (OSError, ValueError):
+                pass
+        try:
+            bindings = KeyBindings(
+                self.profiles.path(default), DEFAULT_BINDINGS, legacy_path=legacy_bindings,
+                legacy_sensitivity=self.saved_preferences["sensitivity"],
+            )
+        except ValueError:
+            existing = {name.casefold() for name in self.profiles.names()}
+            number = 1
+            name = "Recovered"
+            while name.casefold() in existing:
+                number += 1
+                name = f"Recovered {number}"
+            bindings = KeyBindings(
+                self.profiles.path(name), DEFAULT_BINDINGS, legacy_path=legacy_bindings,
+                legacy_sensitivity=self.saved_preferences["sensitivity"],
+            )
+        if name != selected:
+            self.save_preference("profile", name)
+            self.root.after_idle(lambda: self.show_error("No se pudo abrir el perfil anterior."))
+        return name, bindings
+
+    def save_preference(self, key, value):
+        preferences = {**self.saved_preferences, key: value}
+        write_json(self.preferences_path, preferences)
+        self.saved_preferences = preferences
+
+    def save_view(self, *_):
+        view = self.view.get()
+        if view != self.saved_preferences["view"]:
+            try:
+                self.save_preference("view", view)
+            except OSError:
+                self.view.set(self.saved_preferences["view"])
+                self.show_error("No se pudieron guardar los ajustes.")
+
+    def schedule_sensitivity_save(self, *_):
+        if self.sensitivity_job is not None:
+            self.root.after_cancel(self.sensitivity_job)
+            self.sensitivity_job = None
+        if self.sensitivity.get() != self.bindings.sensitivity:
+            self.sensitivity_job = self.root.after(180, self.save_sensitivity)
+
+    def save_sensitivity(self):
+        if self.sensitivity_job is not None:
+            self.root.after_cancel(self.sensitivity_job)
+            self.sensitivity_job = None
+        try:
+            self.bindings.set_sensitivity(self.sensitivity.get())
+        except OSError:
+            self.show_error("No se pudieron guardar los ajustes.")
+            return False
+        return True
+
+    def refresh_shortcuts(self):
+        text = self.language.text
+        self.activate_hint.configure(text=text(
+            "Con chiaki-ng al frente, pulsa {key} para activar o pausar el perfil.",
+            key=key_name(self.bindings.physical(SHORTCUTS, TOGGLE_KEY), text),
+        ))
+        self.mode_hint.configure(text=text(
+            "{key} alterna entre a pie y conducción · Alt+Tab libera el mouse",
+            key=key_name(self.bindings.physical(SHORTCUTS, MODE_KEY), text),
+        ))
+
+    def show_error(self, message):
+        text = self.language.text
+        messagebox.showerror(text("GTA · Teclado y mouse"), text(message), parent=self.root)
+
+    def refresh_profiles(self):
+        self.profile_picker.configure(values=self.profiles.names())
+        self.profile_picker.set(self.profile_name)
+
+    def use_profile(self, name):
+        bindings = KeyBindings(self.profiles.path(name), DEFAULT_BINDINGS)
+        self.save_preference("profile", name)
+        self.set_enabled(False)
+        self.toggle_requested = self.mode_requested = False
+        self.bindings = bindings
+        self.profile_name = name
+        self.sensitivity.set(bindings.sensitivity)
+        self.refresh_shortcuts()
+        self.refresh_reference()
+
+    def select_profile(self, _event=None):
+        name = self.profile_picker.get()
+        if name == self.profile_name:
+            return
+        try:
+            if self.save_sensitivity():
+                self.use_profile(name)
+        except (OSError, ValueError):
+            self.show_error("No se pudo abrir el perfil.")
+        finally:
+            self.refresh_profiles()
+
+    def add_profile(self, source, initial_name=""):
+        text = self.language.text
+        while (name := simpledialog.askstring(
+            text("Perfil"), text("Nombre del perfil"), initialvalue=initial_name, parent=self.root,
+        )) is not None:
+            try:
+                destination = self.profiles.create(name.strip(), source=source)
+            except FileExistsError:
+                self.show_error("Ya existe un perfil con ese nombre.")
+            except ValueError:
+                self.show_error("Escribe un nombre válido para el perfil.")
+            except OSError:
+                self.show_error("No se pudo guardar el perfil.")
+                return
+            else:
+                try:
+                    self.use_profile(destination.stem)
+                except (OSError, ValueError):
+                    self.show_error("No se pudo abrir el perfil.")
+                self.refresh_profiles()
+                return
+            initial_name = name
+
+    def new_profile(self):
+        if self.save_sensitivity():
+            self.add_profile(self.bindings.snapshot())
+
+    def import_profile(self):
+        text = self.language.text
+        filename = filedialog.askopenfilename(
+            parent=self.root, title=text("Importar perfil"), filetypes=[(text("Perfil GTA"), "*.gtk")],
+        )
+        if not filename or not self.save_sensitivity():
+            return
+        source = Path(filename)
+        try:
+            profile = KeyBindings(source, DEFAULT_BINDINGS).snapshot()
+        except (OSError, ValueError):
+            self.show_error("No se pudo importar este archivo .gtk.")
+            return
+        self.add_profile(profile, initial_name=source.stem)
+
+    def export_profile(self):
+        if not self.save_sensitivity():
+            return
+        text = self.language.text
+        filename = filedialog.asksaveasfilename(
+            parent=self.root, title=text("Exportar perfil"), defaultextension=".gtk",
+            initialfile=self.profile_name + ".gtk", filetypes=[(text("Perfil GTA"), "*.gtk")],
+        )
+        if filename:
+            try:
+                self.profiles.export(self.bindings.path, Path(filename))
+            except (OSError, ValueError):
+                self.show_error("No se pudo exportar el perfil.")
+
+    def check_for_updates(self):
+        self.update_button.state(["disabled"])
+        result = SimpleQueue()
+
+        def check():
+            try:
+                result.put((True, find_update()))
+            except (OSError, ValueError):
+                result.put((False, None))
+
+        def show_result():
+            try:
+                ok, tag = result.get_nowait()
+            except Empty:
+                self.root.after(100, show_result)
+                return
+            self.update_button.state(["!disabled"])
+            text = self.language.text
+            title = text("Buscar actualizaciones")
+            if not ok:
+                messagebox.showerror(
+                    title, text("No se pudo consultar GitHub. Inténtalo de nuevo."), parent=self.root,
+                )
+            elif tag is None:
+                messagebox.showinfo(
+                    title, text("Ya tienes la versión {version} al día.", version=APP_VERSION), parent=self.root,
+                )
+            elif messagebox.askyesno(
+                title, text("Está disponible la versión {version}. ¿Abrir la descarga en GitHub?", version=tag),
+                parent=self.root,
+            ):
+                webbrowser.open(release_url(tag))
+
+        Thread(target=check, daemon=True).start()
+        self.root.after(100, show_result)
 
     def select_language(self, _event=None):
         selection = self.language_picker.current()
@@ -320,7 +555,10 @@ class Mapper:
             return next_hook(None, code, message, data)
         if async_key(VK_ALT) < 0 or async_key(VK_WIN_LEFT) < 0 or async_key(VK_WIN_RIGHT) < 0:
             return next_hook(None, code, message, data)
-        if key == VK_F8 and down and not any(async_key(ctrl) < 0 for ctrl in CTRL_KEYS):
+        physical = normalize(key)
+        if physical == self.bindings.physical(SHORTCUTS, TOGGLE_KEY) and down and not any(
+            async_key(ctrl) < 0 for ctrl in CTRL_KEYS
+        ):
             self.hotkeys.add(key)
             self.toggle_requested = True
             return 1
@@ -339,7 +577,7 @@ class Mapper:
         if self.ctrl_start is not None and down:
             self.ctrl_used = True
             return next_hook(None, code, message, data)
-        if key == VK_F9 and down:
+        if physical == self.bindings.physical(SHORTCUTS, MODE_KEY) and down:
             self.hotkeys.add(key)
             self.mode_requested = True
             return 1
@@ -394,6 +632,7 @@ class Mapper:
             if self.layout_changed:
                 self.layout_changed = False
                 self.refresh_reference()
+                self.refresh_shortcuts()
             target = self.target()
             if self.enabled and not target:
                 self.set_enabled(False)
@@ -462,12 +701,13 @@ class Mapper:
                 pass
 
     def close(self):
-        self.clean_up()
-        self.root.destroy()
+        if self.save_sensitivity():
+            self.clean_up()
+            self.root.destroy()
 
     def fail(self, detail):
         self.clean_up()
-        (APP_DATA / "error.log").write_text(detail, encoding="utf-8")
+        (self.data_dir / "error.log").write_text(detail, encoding="utf-8")
         text = self.language.text
         messagebox.showerror(
             text("GTA · Teclado y mouse"),
@@ -495,16 +735,20 @@ def self_test():
 
 def bundle_check():
     """Verify Tk initialization without hooking input or attaching a controller."""
-    root = tk.Tk()
-    try:
-        root.withdraw()
-        for code in LANGUAGE_NAMES:
-            Mapper(root, Language(APP_DATA / "language.txt", selected=code))
-            root.update_idletasks()
-            for child in root.winfo_children():
-                child.destroy()
-    finally:
-        root.destroy()
+    if APP_VERSION == "development":
+        raise RuntimeError("The application version is missing or invalid.")
+    with TemporaryDirectory() as directory:
+        data_dir = Path(directory)
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            for code in LANGUAGE_NAMES:
+                Mapper(root, Language(data_dir / "language.txt", selected=code), data_dir=data_dir)
+                root.update_idletasks()
+                for child in root.winfo_children():
+                    child.destroy()
+        finally:
+            root.destroy()
 
 
 def main():
@@ -519,18 +763,28 @@ def main():
     lease = create_mutex(None, False, "Local\\ChiakiGTAKeyboardMouse")
     if not lease or ct.get_last_error() == 183:
         messagebox.showinfo(
-            text("GTA · Teclado y mouse"), text("El perfil ya está abierto. Enfoca chiaki-ng y pulsa F8.")
+            text("GTA · Teclado y mouse"), text("La aplicación ya está abierta.")
         )
         if lease:
             close_handle(lease)
         return
     root = tk.Tk()
-    mapper = Mapper(root, language)
+    legacy_bindings = APP_DATA.with_name("Chiaki GTA Controls") / "bindings.json"
     try:
-        mapper.start()
-        root.mainloop()
-    except Exception:
-        mapper.fail(traceback.format_exc())
+        try:
+            mapper = Mapper(root, language, legacy_bindings=legacy_bindings)
+        except (OSError, ValueError) as error:
+            messagebox.showerror(
+                text("GTA · Teclado y mouse"), text("No se pudieron abrir los perfiles.\n{error}", error=error),
+                parent=root,
+            )
+            root.destroy()
+            return
+        try:
+            mapper.start()
+            root.mainloop()
+        except Exception:
+            mapper.fail(traceback.format_exc())
     finally:
         close_handle(lease)
 

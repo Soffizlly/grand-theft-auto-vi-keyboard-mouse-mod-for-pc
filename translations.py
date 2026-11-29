@@ -13,13 +13,13 @@ STRINGS = {
     "Conducción": ("Driving", "За рулём"),
     "Idioma": ("Language", "Язык"),
     "Hecho por @Soffizlly": ("Made by @Soffizlly", "Автор: @Soffizlly"),
-    "Con chiaki-ng al frente, pulsa F8 para activar o pausar el perfil.": (
-        "With chiaki-ng focused, press F8 to enable or pause the profile.",
-        "В окне chiaki-ng нажмите F8, чтобы включить или приостановить профиль.",
+    "Con chiaki-ng al frente, pulsa {key} para activar o pausar el perfil.": (
+        "With chiaki-ng focused, press {key} to enable or pause the profile.",
+        "В окне chiaki-ng нажмите {key}, чтобы включить или приостановить профиль.",
     ),
-    "F9 alterna entre a pie y conducción · Alt+Tab libera el mouse": (
-        "F9 switches between on foot and driving · Alt+Tab releases the mouse",
-        "F9 меняет режим движения · Alt+Tab освобождает мышь",
+    "{key} alterna entre a pie y conducción · Alt+Tab libera el mouse": (
+        "{key} switches between on foot and driving · Alt+Tab releases the mouse",
+        "{key} меняет режим движения · Alt+Tab освобождает мышь",
     ),
     "Doble clic o F2 para cambiar una asignación.": (
         "Double-click or press F2 to change a binding.",
@@ -32,13 +32,58 @@ STRINGS = {
     "Sensibilidad del mouse": ("Mouse sensitivity", "Чувствительность мыши"),
     "Cerrar": ("Close", "Закрыть"),
     "No se pudo guardar el idioma.": ("Could not save the language.", "Не удалось сохранить язык."),
+    "No se pudieron guardar los ajustes.": ("Could not save the settings.", "Не удалось сохранить настройки."),
+    "Perfil": ("Profile", "Профиль"),
+    "Nuevo": ("New", "Новый"),
+    "Importar": ("Import", "Импорт"),
+    "Exportar": ("Export", "Экспорт"),
+    "Nombre del perfil": ("Profile name", "Имя профиля"),
+    "Perfil GTA": ("GTA profile", "Профиль GTA"),
+    "Importar perfil": ("Import profile", "Импорт профиля"),
+    "Exportar perfil": ("Export profile", "Экспорт профиля"),
+    "Ya existe un perfil con ese nombre.": (
+        "A profile with that name already exists.",
+        "Профиль с таким именем уже существует.",
+    ),
+    "Escribe un nombre válido para el perfil.": (
+        "Enter a valid profile name.",
+        "Введите допустимое имя профиля.",
+    ),
+    "No se pudo abrir el perfil anterior.": (
+        "Could not open the previous profile.",
+        "Не удалось открыть предыдущий профиль.",
+    ),
+    "No se pudo abrir el perfil.": ("Could not open the profile.", "Не удалось открыть профиль."),
+    "No se pudo guardar el perfil.": ("Could not save the profile.", "Не удалось сохранить профиль."),
+    "No se pudo importar este archivo .gtk.": (
+        "Could not import this .gtk file.",
+        "Не удалось импортировать этот файл .gtk.",
+    ),
+    "No se pudo exportar el perfil.": ("Could not export the profile.", "Не удалось экспортировать профиль."),
+    "No se pudieron abrir los perfiles.\n{error}": (
+        "Could not open the profiles.\n{error}",
+        "Не удалось открыть профили.\n{error}",
+    ),
+    "Buscar actualizaciones": ("Check for updates", "Проверить обновления"),
+    "No se pudo consultar GitHub. Inténtalo de nuevo.": (
+        "Could not check GitHub. Try again.",
+        "Не удалось проверить обновления на GitHub. Попробуйте ещё раз.",
+    ),
+    "Ya tienes la versión {version} al día.": (
+        "Version {version} is up to date.",
+        "У вас актуальная версия {version}.",
+    ),
+    "Está disponible la versión {version}. ¿Abrir la descarga en GitHub?": (
+        "Version {version} is available. Open the download on GitHub?",
+        "Доступна версия {version}. Открыть загрузку на GitHub?",
+    ),
     "No se pudo iniciar o continuar el mando virtual. Revisa error.log.": (
         "The virtual controller could not start or resume. Check error.log.",
         "Не удалось запустить или возобновить работу виртуального геймпада. См. error.log.",
     ),
-    "El perfil ya está abierto. Enfoca chiaki-ng y pulsa F8.": (
-        "The profile is already open. Focus chiaki-ng and press F8.",
-        "Профиль уже открыт. Перейдите в окно chiaki-ng и нажмите F8.",
+    "La aplicación ya está abierta.": (
+        "The app is already open.",
+        "Приложение уже открыто.",
     ),
     "No se pudo abrir {APP_DATA}.\n{error}": (
         "Could not open {APP_DATA}.\n{error}",
@@ -50,10 +95,13 @@ STRINGS = {
     "Pestañas": ("Tabs", "Вкладки"),
     "Lista completa": ("Full list", "Полный список"),
     "Ambos modos": ("Both Modes", "Оба режима"),
+    "Atajos": ("Shortcuts", "Горячие клавиши"),
+    "Activar o pausar el perfil": ("Enable or pause the profile", "Включить или приостановить профиль"),
+    "Alternar entre a pie y conducción": ("Switch between on foot and driving", "Переключить режим движения"),
     "Combinaciones": ("Combinations", "Сочетания"),
     "Teclado y mouse": ("Keyboard and mouse", "Клавиатура и мышь"),
     "Mando PS": ("PS controller", "Геймпад PS"),
-    "Acción en GTA VI": ("Action in GTA VI", "Действие в GTA VI"),
+    "Acción": ("Action", "Действие"),
     "□ Cuadrado": ("□ Square", "□ Квадрат"),
     "△ Triángulo": ("△ Triangle", "△ Треугольник"),
     "✕ Cruz": ("✕ Cross", "✕ Крест"),
@@ -113,9 +161,9 @@ STRINGS = {
     "Principal": ("Primary", "Основная"),
     "Alternativa": ("Alternate", "Дополнительная"),
     "{move} + mouse": ("{move} + mouse", "{move} + мышь"),
-    "Pulsa {vehicle} para subir o bajar y luego F9 para cambiar de modo. Suelta las teclas de movimiento antes de cambiar.": (
-        "Press {vehicle} to enter or exit, then F9 to switch modes. Release the movement keys before switching.",
-        "Нажмите {vehicle}, чтобы сесть или выйти, затем F9, чтобы сменить режим. Перед сменой отпустите клавиши движения.",
+    "Pulsa {vehicle} para subir o bajar y luego {mode_key} para cambiar de modo. Suelta las teclas de movimiento antes de cambiar.": (
+        "Press {vehicle} to enter or exit, then {mode_key} to switch modes. Release the movement keys before switching.",
+        "Нажмите {vehicle}, чтобы сесть или выйти, затем {mode_key}, чтобы сменить режим. Перед сменой отпустите клавиши движения.",
     ),
     "Las direcciones opuestas se anulan, incluso {forward} + {brake} al conducir. Si usas Ctrl, púlsalo por separado.": (
         "Opposite inputs cancel out, including {forward} + {brake} when driving. Press Ctrl on its own.",
@@ -127,12 +175,13 @@ STRINGS = {
     "Control": ("Control", "Команда"),
     "Nueva asignación": ("New binding", "Новая привязка"),
     "Asignación actual · {current}": ("Current binding · {current}", "Текущая привязка · {current}"),
+    "Pulsa una tecla": ("Press a key", "Нажмите клавишу"),
     "Pulsa una tecla o haz clic aquí": ("Press a key or click here", "Нажмите клавишу или щёлкните здесь"),
     "Acepta clic izquierdo, derecho o central en el campo.": (
         "You can use the left, right or middle mouse button in the field.",
         "В этом поле можно нажать левую, правую или среднюю кнопку мыши.",
     ),
-    "Guardar": ("Save", "Сохранить"),
+    "Aplicar": ("Apply", "Применить"),
     "Cancelar": ("Cancel", "Отмена"),
     "Usar original": ("Use default", "По умолчанию"),
     "Intercambiar asignaciones": ("Swap bindings", "Поменять привязки"),
@@ -147,6 +196,10 @@ STRINGS = {
     "La entrada entra en conflicto con otro control. Elige otra.": (
         "This input is already used by another control. Choose another.",
         "Эта клавиша или кнопка уже назначена другой команде. Выберите другую.",
+    ),
+    "La tecla no se puede intercambiar con ese control. Elige otra.": (
+        "This key cannot be swapped with that binding. Choose another.",
+        "Эту клавишу нельзя поменять местами с этой привязкой. Выберите другую.",
     ),
     "No se pudo guardar la asignación. Puedes reintentar.": (
         "Could not save the binding. Try again.",

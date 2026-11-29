@@ -1,9 +1,11 @@
 """Editable in-app reference for the GTA keyboard and mouse profile."""
 
-import tkinter as tk
 from tkinter import font as tkfont, ttk
 
-from key_bindings import DRIVE, FOOT, SHARED, MOUSE_LEFT_CODE, MOUSE_RIGHT_CODE, key_name
+from key_bindings import (
+    DRIVE, FOOT, MODE_KEY, MOUSE_LEFT_CODE, MOUSE_RIGHT_CODE, SHARED,
+    SHORTCUTS, TOGGLE_KEY, key_name,
+)
 from profile import (
     VK_BACKSPACE, VK_CONTROL, VK_DOWN, VK_ENTER, VK_ESCAPE, VK_HOME, VK_LEFT,
     VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
@@ -49,6 +51,10 @@ CONTROL_PAGES = (
         ((ord("G"),), "L3", "Tocar el claxon"),
         ((ord("H"),), "○ Círculo", "Cambiar las luces"),
         ((MOUSE_LEFT_CODE,), "R1", "Disparar desde el vehículo"),
+    )),
+    (SHORTCUTS, (
+        ((TOGGLE_KEY,), "—", "Activar o pausar el perfil"),
+        ((MODE_KEY,), "—", "Alternar entre a pie y conducción"),
     )),
 )
 DEFAULT_BINDINGS = {
@@ -104,8 +110,9 @@ def combination_rows(bindings, text):
     return tuple((inputs, text(controller), text(action)) for inputs, controller, action in examples)
 
 
-def add_control_reference(parent, bindings, language):
+def add_control_reference(parent, bindings, language, view, on_saved=None):
     text = language.text
+    get_bindings = bindings if callable(bindings) else lambda: bindings
     style = ttk.Style(parent)
     body_font = ("Segoe UI", 10)
     bold_font = ("Segoe UI", 10, "bold")
@@ -115,9 +122,14 @@ def add_control_reference(parent, bindings, language):
     style.configure("Controls.Treeview", font=body_font, rowheight=row_height)
     style.configure("Controls.Treeview.Heading", font=bold_font)
 
-    headings = ("Teclado y mouse", "Mando PS", "Acción en GTA VI")
+    headings = ("Teclado y mouse", "Mando PS", "Acción")
     tables = []
     notes = {}
+
+    def binding_saved():
+        refresh()
+        if on_saved is not None:
+            on_saved()
 
     def make_table(container, height, sections, grouped=False):
         table = ttk.Treeview(
@@ -153,13 +165,16 @@ def add_control_reference(parent, bindings, language):
                 return
             scope, keys, action = editable[item]
             choices = tuple((key, text(DIRECTION_LABELS[key]) if len(keys) > 1 else action) for key in keys)
-            edit_binding(parent.winfo_toplevel(), bindings, scope, choices, action, refresh, language)
+            edit_binding(
+                parent.winfo_toplevel(), get_bindings(), scope, choices, action, binding_saved, language,
+            )
 
         table.bind("<Double-Button-1>", lambda event: edit_row(table.identify_row(event.y)))
         table.bind("<F2>", lambda _event: edit_row(table.focus()))
         return table
 
     def refresh():
+        bindings = get_bindings()
         pages = {
             scope: [
                 ((physical_labels(bindings, scope, keys, text), text(pad), text(action)), keys)
@@ -198,12 +213,14 @@ def add_control_reference(parent, bindings, language):
             table.yview_moveto(vertical_position)
 
         vehicle = physical_labels(bindings, SHARED, (ENTER_VEHICLE,), text)
+        mode_key = physical_labels(bindings, SHORTCUTS, (MODE_KEY,), text)
         brake = physical_labels(bindings, DRIVE, (S,), text)
         forward = physical_labels(bindings, DRIVE, (W,), text)
         notes[DRIVE].configure(text=text(
-            "Pulsa {vehicle} para subir o bajar y luego F9 para cambiar de modo. "
+            "Pulsa {vehicle} para subir o bajar y luego {mode_key} para cambiar de modo. "
             "Suelta las teclas de movimiento antes de cambiar.",
             vehicle=vehicle,
+            mode_key=mode_key,
         ))
         notes[EXAMPLES].configure(text=text(
             "Las direcciones opuestas se anulan, incluso {forward} + {brake} al conducir. "
@@ -212,7 +229,6 @@ def add_control_reference(parent, bindings, language):
             brake=brake,
         ))
 
-    view = tk.StringVar(master=parent, value="tabs")
     selector = ttk.Frame(parent)
     selector.grid(sticky="ew", pady=(12, 6))
     language.label(ttk.Label(selector), "Vista").pack(side="left", padx=(0, 10))
@@ -244,15 +260,16 @@ def add_control_reference(parent, bindings, language):
     full_list = ttk.Frame(content, padding=(0, 0, 0, 8))
     make_table(full_list, height + 3, sections, grouped=True)
 
-    def show_view():
+    def show_view(*_):
         visible, hidden = (notebook, full_list) if view.get() == "tabs" else (full_list, notebook)
         hidden.grid_remove()
         visible.grid(row=0, column=0, sticky="nsew")
 
     for label, value in (("Pestañas", "tabs"), ("Lista completa", "list")):
-        option = ttk.Radiobutton(selector, value=value, variable=view, command=show_view)
+        option = ttk.Radiobutton(selector, value=value, variable=view)
         language.label(option, label).pack(side="left", padx=(0, 16))
     refresh()
     language.on_change(refresh)
+    view.trace_add("write", show_view)
     show_view()
     return content, (height - 4) * row_height, refresh

@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')]
-    [string] $Version = '0.2.0',
+    [string] $Version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'version.txt')).Trim(),
     [string] $Python = 'python',
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
     [switch] $Installer,
@@ -129,6 +129,8 @@ try {
 
     $buildClient = Join-Path $work 'ViGEmClient.dll'
     Copy-Item -LiteralPath $client -Destination $buildClient
+    $buildVersion = Join-Path $work 'version.txt'
+    Set-Content -LiteralPath $buildVersion -Value $Version -Encoding Ascii
     $bundleRoot = Join-Path $work 'dist'
     $bundle = Join-Path $bundleRoot $appName
     $arguments = @(
@@ -136,6 +138,7 @@ try {
         '--name', $appName, '--specpath', $work, '--distpath', $bundleRoot,
         '--workpath', (Join-Path $work 'build'),
         '--add-binary', "$buildClient;vgamepad/win/vigem/client/$Architecture",
+        '--add-data', "$buildVersion;.",
         (Join-Path $PSScriptRoot 'controls.py')
     )
     $previousPyInstallerCache = $env:PYINSTALLER_CONFIG_DIR
